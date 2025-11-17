@@ -52,20 +52,22 @@ impl<R: Read + Seek> ReadBox<&mut R> for HdlrBox {
 
         skip_bytes(reader, 12)?; // reserved
 
-        let buf_size = size
-            .checked_sub(HEADER_SIZE + HEADER_EXT_SIZE + 20 + 1)
-            .ok_or(Error::InvalidData("hdlr size too small"))?;
-        let mut buf = vec![0u8; buf_size as usize];
-        reader.read_exact(&mut buf)?;
+        let handler_string = if size > HEADER_SIZE + HEADER_EXT_SIZE + 20 + 1 {
+            let buf_size = size - (HEADER_SIZE + HEADER_EXT_SIZE + 20 + 1);
+            let mut buf = vec![0u8; buf_size as usize];
+            reader.read_exact(&mut buf)?;
 
-        let handler_string = match String::from_utf8(buf) {
-            Ok(t) => {
-                if t.len() != buf_size as usize {
-                    return Err(Error::InvalidData("string too small"));
+            match String::from_utf8(buf) {
+                Ok(t) => {
+                    if t.len() != buf_size as usize {
+                        return Err(Error::InvalidData("string too small"));
+                    }
+                    t
                 }
-                t
+                _ => String::from("null"),
             }
-            _ => String::from("null"),
+        } else {
+            String::new()
         };
 
         skip_bytes_to(reader, start + size)?;
