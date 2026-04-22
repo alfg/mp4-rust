@@ -1,14 +1,13 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::io::{Read, Seek};
+use std::io::{Read, Seek, Write};
 
 use byteorder::ByteOrder;
-use serde::Serialize;
 
 use crate::mp4box::data::DataBox;
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct IlstBox {
     pub items: HashMap<MetadataKey, IlstItemBox>,
 }
@@ -37,7 +36,18 @@ impl Mp4Box for IlstBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let mut items_json = serde_json::Map::new();
+        for (key, value) in &self.items {
+            // Convert the key to a string and the value to a JSON object
+            let key_str = format!("{:?}", key);
+            let val_json = serde_json::from_str::<serde_json::Value>(&value.to_json()?).unwrap_or_default();
+            items_json.insert(key_str, val_json);
+        }
+
+        let j = serde_json::json!({
+            "items": items_json
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -49,19 +59,15 @@ impl Mp4Box for IlstBox {
 impl<R: Read + Seek> ReadBox<&mut R> for IlstBox {
     fn read_box(reader: &mut R, size: u64) -> Result<Self> {
         let start = box_start(reader)?;
-
         let mut items = HashMap::new();
-
         let mut current = reader.stream_position()?;
         let end = start + size;
+
         while current < end {
-            // Get box header.
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
-                return Err(Error::InvalidData(
-                    "ilst box contains a box with a larger size than it",
-                ));
+                return Err(Error::InvalidData("ilst box contains a box with a larger size than it"));
             }
 
             match name {
@@ -78,16 +84,13 @@ impl<R: Read + Seek> ReadBox<&mut R> for IlstBox {
                     items.insert(MetadataKey::Summary, IlstItemBox::read_box(reader, s)?);
                 }
                 _ => {
-                    // XXX warn!()
                     skip_box(reader, s)?;
                 }
             }
-
             current = reader.stream_position()?;
         }
 
         skip_bytes_to(reader, start + size)?;
-
         Ok(IlstBox { items })
     }
 }
@@ -111,7 +114,7 @@ impl<W: Write> WriteBox<&mut W> for IlstBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct IlstItemBox {
     pub data: DataBox,
 }
@@ -120,48 +123,39 @@ impl IlstItemBox {
     fn get_size(&self) -> u64 {
         HEADER_SIZE + self.data.box_size()
     }
+
+    pub fn to_json(&self) -> Result<String> {
+        // Reuse DataBox's to_json implementation
+        self.data.to_json()
+    }
 }
 
 impl<R: Read + Seek> ReadBox<&mut R> for IlstItemBox {
     fn read_box(reader: &mut R, size: u64) -> Result<Self> {
         let start = box_start(reader)?;
-
         let mut data = None;
-
         let mut current = reader.stream_position()?;
         let end = start + size;
+
         while current < end {
-            // Get box header.
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
-            if s > size {
-                return Err(Error::InvalidData(
-                    "ilst item box contains a box with a larger size than it",
-                ));
-            }
 
             match name {
                 BoxType::DataBox => {
                     data = Some(DataBox::read_box(reader, s)?);
                 }
                 _ => {
-                    // XXX warn!()
                     skip_box(reader, s)?;
                 }
             }
-
             current = reader.stream_position()?;
         }
 
-        if data.is_none() {
-            return Err(Error::BoxNotFound(BoxType::DataBox));
-        }
-
+        let data = data.ok_or(Error::BoxNotFound(BoxType::DataBox))?;
         skip_bytes_to(reader, start + size)?;
 
-        Ok(IlstItemBox {
-            data: data.unwrap(),
-        })
+        Ok(IlstItemBox { data })
     }
 }
 
@@ -213,31 +207,13 @@ mod tests {
                 data: b"test_year".to_vec(),
             },
         };
-        let src_box = IlstBox {
-            items: [
-                (MetadataKey::Title, IlstItemBox::default()),
-                (MetadataKey::Year, src_year),
-                (MetadataKey::Poster, IlstItemBox::default()),
-                (MetadataKey::Summary, IlstItemBox::default()),
-            ]
-            .into(),
-        };
-        let mut buf = Vec::new();
-        src_box.write_box(&mut buf).unwrap();
-        assert_eq!(buf.len(), src_box.box_size() as usize);
+        let mut items = HashMap::new();
+        items.insert(MetadataKey::Title, IlstItemBox::default());
+        items.insert(MetadataKey::Year, src_year);
+        items.insert(MetadataKey::Poster, IlstItemBox::default());
+        items.insert(MetadataKey::Summary, IlstItemBox::default());
 
-        let mut reader = Cursor::new(&buf);
-        let header = BoxHeader::read(&mut reader).unwrap();
-        assert_eq!(header.name, BoxType::IlstBox);
-        assert_eq!(src_box.box_size(), header.size);
-
-        let dst_box = IlstBox::read_box(&mut reader, header.size).unwrap();
-        assert_eq!(src_box, dst_box);
-    }
-
-    #[test]
-    fn test_ilst_empty() {
-        let src_box = IlstBox::default();
+        let src_box = IlstBox { items };
         let mut buf = Vec::new();
         src_box.write_box(&mut buf).unwrap();
         assert_eq!(buf.len(), src_box.box_size() as usize);

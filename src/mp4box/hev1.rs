@@ -1,19 +1,14 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)] // Removed Serialize
 pub struct Hev1Box {
     pub data_reference_index: u16,
     pub width: u16,
     pub height: u16,
-
-    #[serde(with = "value_u32")]
     pub horizresolution: FixedPointU16,
-
-    #[serde(with = "value_u32")]
     pub vertresolution: FixedPointU16,
     pub frame_count: u16,
     pub depth: u16,
@@ -68,7 +63,17 @@ impl Mp4Box for Hev1Box {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "data_reference_index": self.data_reference_index,
+            "width": self.width,
+            "height": self.height,
+            "horizresolution": self.horizresolution.raw_value(), // Replaces #[serde(with = "value_u32")]
+            "vertresolution": self.vertresolution.raw_value(),
+            "frame_count": self.frame_count,
+            "depth": self.depth,
+            "hvcc": serde_json::from_str::<serde_json::Value>(&self.hvcc.to_json()?).unwrap_or_default()
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -158,7 +163,7 @@ impl<W: Write> WriteBox<&mut W> for Hev1Box {
     }
 }
 
-#[derive(Default, Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Default, Debug, Clone, PartialEq, Eq)] // Removed Serialize
 pub struct HvcCBox {
     pub configuration_version: u8,
     pub general_profile_space: u8,
@@ -205,11 +210,46 @@ impl Mp4Box for HvcCBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let arrays_json: Vec<serde_json::Value> = self.arrays
+            .iter()
+            .map(|a| {
+                let nalus: Vec<serde_json::Value> = a.nalus
+                    .iter()
+                    .map(|n| serde_json::json!({ "size": n.size, "data": n.data }))
+                    .collect();
+                serde_json::json!({
+                    "completeness": a.completeness,
+                    "nal_unit_type": a.nal_unit_type,
+                    "nalus": nalus
+                })
+            })
+            .collect();
+
+        let j = serde_json::json!({
+            "configuration_version": self.configuration_version,
+            "general_profile_space": self.general_profile_space,
+            "general_tier_flag": self.general_tier_flag,
+            "general_profile_idc": self.general_profile_idc,
+            "general_profile_compatibility_flags": self.general_profile_compatibility_flags,
+            "general_constraint_indicator_flag": self.general_constraint_indicator_flag,
+            "general_level_idc": self.general_level_idc,
+            "min_spatial_segmentation_idc": self.min_spatial_segmentation_idc,
+            "parallelism_type": self.parallelism_type,
+            "chroma_format_idc": self.chroma_format_idc,
+            "bit_depth_luma_minus8": self.bit_depth_luma_minus8,
+            "bit_depth_chroma_minus8": self.bit_depth_chroma_minus8,
+            "avg_frame_rate": self.avg_frame_rate,
+            "constant_frame_rate": self.constant_frame_rate,
+            "num_temporal_layers": self.num_temporal_layers,
+            "temporal_id_nested": self.temporal_id_nested,
+            "length_size_minus_one": self.length_size_minus_one,
+            "arrays": arrays_json
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        Ok(format!("configuration_version={} general_profile_space={} general_tier_flag={} general_profile_idc={} general_profile_compatibility_flags={} general_constraint_indicator_flag={} general_level_idc={} min_spatial_segmentation_idc={} parallelism_type={} chroma_format_idc={} bit_depth_luma_minus8={} bit_depth_chroma_minus8={} avg_frame_rate={} constant_frame_rate={} num_temporal_layers={} temporal_id_nested={} length_size_minus_one={}", 
+        Ok(format!("configuration_version={} general_profile_space={} general_tier_flag={} general_profile_idc={} general_profile_compatibility_flags={} general_constraint_indicator_flag={} general_level_idc={} min_spatial_segmentation_idc={} parallelism_type={} chroma_format_idc={} bit_depth_luma_minus8={} bit_depth_chroma_minus8={} avg_frame_rate={} constant_frame_rate={} num_temporal_layers={} temporal_id_nested={} length_size_minus_one={}",
             self.configuration_version,
             self.general_profile_space,
             self.general_tier_flag,
@@ -231,13 +271,13 @@ impl Mp4Box for HvcCBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct HvcCArrayNalu {
     pub size: u16,
     pub data: Vec<u8>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct HvcCArray {
     pub completeness: bool,
     pub nal_unit_type: u8,
@@ -248,8 +288,8 @@ impl<R: Read + Seek> ReadBox<&mut R> for HvcCBox {
     fn read_box(reader: &mut R, _size: u64) -> Result<Self> {
         let configuration_version = reader.read_u8()?;
         let params = reader.read_u8()?;
-        let general_profile_space = params & 0b11000000 >> 6;
-        let general_tier_flag = (params & 0b00100000 >> 5) > 0;
+        let general_profile_space = (params & 0b11000000) >> 6;
+        let general_tier_flag = (params & 0b00100000) > 0;
         let general_profile_idc = params & 0b00011111;
 
         let general_profile_compatibility_flags = reader.read_u32::<BigEndian>()?;
@@ -263,10 +303,10 @@ impl<R: Read + Seek> ReadBox<&mut R> for HvcCBox {
         let avg_frame_rate = reader.read_u16::<BigEndian>()?;
 
         let params = reader.read_u8()?;
-        let constant_frame_rate = params & 0b11000000 >> 6;
-        let num_temporal_layers = params & 0b00111000 >> 3;
-        let temporal_id_nested = (params & 0b00000100 >> 2) > 0;
-        let length_size_minus_one = params & 0b000011;
+        let constant_frame_rate = (params & 0b11000000) >> 6;
+        let num_temporal_layers = (params & 0b00111000) >> 3;
+        let temporal_id_nested = (params & 0b00000100) > 0;
+        let length_size_minus_one = params & 0b00000011;
 
         let num_of_arrays = reader.read_u8()?;
 
@@ -287,7 +327,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for HvcCBox {
 
             arrays.push(HvcCArray {
                 completeness: (params & 0b10000000) > 0,
-                nal_unit_type: params & 0b111111,
+                nal_unit_type: params & 0b00111111,
                 nalus,
             });
         }

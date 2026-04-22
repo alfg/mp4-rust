@@ -1,5 +1,4 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-// Removed use serde::Serialize;
 use std::io::{Read, Seek, Write};
 use std::mem::size_of;
 

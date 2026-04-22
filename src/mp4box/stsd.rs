@@ -1,29 +1,19 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
+
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::vp09::Vp09Box;
 use crate::mp4box::*;
 use crate::mp4box::{avc1::Avc1Box, hev1::Hev1Box, mp4a::Mp4aBox, tx3g::Tx3gBox};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct StsdBox {
     pub version: u8,
     pub flags: u32,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub avc1: Option<Avc1Box>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub hev1: Option<Hev1Box>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub vp09: Option<Vp09Box>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub mp4a: Option<Mp4aBox>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub tx3g: Option<Tx3gBox>,
 }
 
@@ -59,12 +49,35 @@ impl Mp4Box for StsdBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let mut j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+        });
+
+        // Manually check each Option.
+        // We call to_json() on the concrete type, then parse it back
+        // to a serde_json::Value to ensure it is nested correctly.
+        if let Some(ref b) = self.avc1 {
+            j["avc1"] = serde_json::from_str(&b.to_json()?).unwrap_or(serde_json::Value::Null);
+        }
+        if let Some(ref b) = self.hev1 {
+            j["hev1"] = serde_json::from_str(&b.to_json()?).unwrap_or(serde_json::Value::Null);
+        }
+        if let Some(ref b) = self.vp09 {
+            j["vp09"] = serde_json::from_str(&b.to_json()?).unwrap_or(serde_json::Value::Null);
+        }
+        if let Some(ref b) = self.mp4a {
+            j["mp4a"] = serde_json::from_str(&b.to_json()?).unwrap_or(serde_json::Value::Null);
+        }
+        if let Some(ref b) = self.tx3g {
+            j["tx3g"] = serde_json::from_str(&b.to_json()?).unwrap_or(serde_json::Value::Null);
+        }
+
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = String::new();
-        Ok(s)
+        Ok(String::new())
     }
 }
 
@@ -74,7 +87,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for StsdBox {
 
         let (version, flags) = read_box_header_ext(reader)?;
 
-        reader.read_u32::<BigEndian>()?; // XXX entry_count
+        reader.read_u32::<BigEndian>()?; // entry_count
 
         let mut avc1 = None;
         let mut hev1 = None;
@@ -82,7 +95,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for StsdBox {
         let mut mp4a = None;
         let mut tx3g = None;
 
-        // Get box header.
         let header = BoxHeader::read(reader)?;
         let BoxHeader { name, size: s } = header;
         if s > size {

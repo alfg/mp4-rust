@@ -1,10 +1,9 @@
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::elst::ElstBox;
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct EdtsBox {
     pub elst: Option<ElstBox>,
 }
@@ -37,12 +36,16 @@ impl Mp4Box for EdtsBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let mut j = serde_json::json!({});
+        if let Some(ref elst) = self.elst {
+            // Parse nested JSON to avoid escaped string representation
+            j["elst"] = serde_json::from_str::<serde_json::Value>(&elst.to_json()?).unwrap_or_default();
+        }
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = String::new();
-        Ok(s)
+        Ok(String::new())
     }
 }
 

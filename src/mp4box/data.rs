@@ -1,13 +1,12 @@
+use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 use std::{
     convert::TryFrom,
-    io::{Read, Seek},
+    io::{Read, Seek, Write},
 };
-
-use serde::Serialize;
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct DataBox {
     pub data: Vec<u8>,
     pub data_type: DataType,
@@ -37,7 +36,12 @@ impl Mp4Box for DataBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        // Manually construct JSON to avoid needing Serialize trait on the struct
+        let j = serde_json::json!({
+            "data_type": format!("{:?}", self.data_type),
+            "data_len": self.data.len(),
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -55,7 +59,8 @@ impl<R: Read + Seek> ReadBox<&mut R> for DataBox {
         reader.read_u32::<BigEndian>()?; // reserved = 0
 
         let current = reader.stream_position()?;
-        let mut data = vec![0u8; (start + size - current) as usize];
+        let remaining = (start + size).saturating_sub(current);
+        let mut data = vec![0u8; remaining as usize];
         reader.read_exact(&mut data)?;
 
         Ok(DataBox { data, data_type })

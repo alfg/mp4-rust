@@ -1,4 +1,3 @@
-// Removed use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;

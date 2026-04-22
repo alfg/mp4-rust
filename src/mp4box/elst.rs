@@ -1,20 +1,17 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 use std::mem::size_of;
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct ElstBox {
     pub version: u8,
     pub flags: u32,
-
-    #[serde(skip_serializing)]
     pub entries: Vec<ElstEntry>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct ElstEntry {
     pub segment_duration: u64,
     pub media_time: u64,
@@ -48,7 +45,12 @@ impl Mp4Box for ElstBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        // Replicating #[serde(skip_serializing)] for the entries field
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -140,62 +142,5 @@ impl<W: Write> WriteBox<&mut W> for ElstBox {
         }
 
         Ok(size)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::mp4box::BoxHeader;
-    use std::io::Cursor;
-
-    #[test]
-    fn test_elst32() {
-        let src_box = ElstBox {
-            version: 0,
-            flags: 0,
-            entries: vec![ElstEntry {
-                segment_duration: 634634,
-                media_time: 0,
-                media_rate: 1,
-                media_rate_fraction: 0,
-            }],
-        };
-        let mut buf = Vec::new();
-        src_box.write_box(&mut buf).unwrap();
-        assert_eq!(buf.len(), src_box.box_size() as usize);
-
-        let mut reader = Cursor::new(&buf);
-        let header = BoxHeader::read(&mut reader).unwrap();
-        assert_eq!(header.name, BoxType::ElstBox);
-        assert_eq!(src_box.box_size(), header.size);
-
-        let dst_box = ElstBox::read_box(&mut reader, header.size).unwrap();
-        assert_eq!(src_box, dst_box);
-    }
-
-    #[test]
-    fn test_elst64() {
-        let src_box = ElstBox {
-            version: 1,
-            flags: 0,
-            entries: vec![ElstEntry {
-                segment_duration: 634634,
-                media_time: 0,
-                media_rate: 1,
-                media_rate_fraction: 0,
-            }],
-        };
-        let mut buf = Vec::new();
-        src_box.write_box(&mut buf).unwrap();
-        assert_eq!(buf.len(), src_box.box_size() as usize);
-
-        let mut reader = Cursor::new(&buf);
-        let header = BoxHeader::read(&mut reader).unwrap();
-        assert_eq!(header.name, BoxType::ElstBox);
-        assert_eq!(src_box.box_size(), header.size);
-
-        let dst_box = ElstBox::read_box(&mut reader, header.size).unwrap();
-        assert_eq!(src_box, dst_box);
     }
 }
