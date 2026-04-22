@@ -50,10 +50,16 @@ impl Mp4Box for TrakBox {
 
         let obj = j.as_object_mut().unwrap();
         if let Some(ref e) = self.edts {
-            obj.insert("edts".to_string(), serde_json::from_str(&e.to_json()?).unwrap_or_default());
+            obj.insert(
+                "edts".to_string(),
+                serde_json::from_str(&e.to_json()?).unwrap_or_default(),
+            );
         }
         if let Some(ref m) = self.meta {
-            obj.insert("meta".to_string(), serde_json::from_str(&m.to_json()?).unwrap_or_default());
+            obj.insert(
+                "meta".to_string(),
+                serde_json::from_str(&m.to_json()?).unwrap_or_default(),
+            );
         }
 
         Ok(j.to_string())

@@ -49,7 +49,8 @@ impl Mp4Box for MoovBox {
     fn to_json(&self) -> Result<String> {
         let mut traks_json = Vec::new();
         for trak in self.traks.iter() {
-            let sj = serde_json::from_str::<serde_json::Value>(&trak.to_json()?).unwrap_or_default();
+            let sj =
+                serde_json::from_str::<serde_json::Value>(&trak.to_json()?).unwrap_or_default();
             traks_json.push(sj);
         }
 
@@ -60,13 +61,22 @@ impl Mp4Box for MoovBox {
 
         let obj = j.as_object_mut().unwrap();
         if let Some(ref m) = self.meta {
-            obj.insert("meta".to_string(), serde_json::from_str(&m.to_json()?).unwrap_or_default());
+            obj.insert(
+                "meta".to_string(),
+                serde_json::from_str(&m.to_json()?).unwrap_or_default(),
+            );
         }
         if let Some(ref e) = self.mvex {
-            obj.insert("mvex".to_string(), serde_json::from_str(&e.to_json()?).unwrap_or_default());
+            obj.insert(
+                "mvex".to_string(),
+                serde_json::from_str(&e.to_json()?).unwrap_or_default(),
+            );
         }
         if let Some(ref u) = self.udta {
-            obj.insert("udta".to_string(), serde_json::from_str(&u.to_json()?).unwrap_or_default());
+            obj.insert(
+                "udta".to_string(),
+                serde_json::from_str(&u.to_json()?).unwrap_or_default(),
+            );
         }
 
         Ok(j.to_string())

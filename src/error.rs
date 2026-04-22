@@ -1,5 +1,5 @@
-use std::fmt;
 use crate::mp4box::BoxType;
+use std::fmt;
 
 #[derive(Debug)]
 pub enum Error {

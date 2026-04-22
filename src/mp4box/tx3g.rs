@@ -111,10 +111,18 @@ impl<R: Read + Seek> ReadBox<&mut R> for Tx3gBox {
             reader.read_i16::<BigEndian>()?,
         ];
         let style_record: [u8; 12] = [
-            reader.read_u8()?, reader.read_u8()?, reader.read_u8()?,
-            reader.read_u8()?, reader.read_u8()?, reader.read_u8()?,
-            reader.read_u8()?, reader.read_u8()?, reader.read_u8()?,
-            reader.read_u8()?, reader.read_u8()?, reader.read_u8()?,
+            reader.read_u8()?,
+            reader.read_u8()?,
+            reader.read_u8()?,
+            reader.read_u8()?,
+            reader.read_u8()?,
+            reader.read_u8()?,
+            reader.read_u8()?,
+            reader.read_u8()?,
+            reader.read_u8()?,
+            reader.read_u8()?,
+            reader.read_u8()?,
+            reader.read_u8()?,
         ];
 
         skip_bytes_to(reader, start + size)?;

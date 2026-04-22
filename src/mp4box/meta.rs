@@ -61,7 +61,8 @@ impl Mp4Box for MetaBox {
                 });
                 if let Some(ilst) = ilst {
                     // Convert inner ilst to Value to avoid string escaping
-                    j["ilst"] = serde_json::from_str::<serde_json::Value>(&ilst.to_json()?).unwrap_or_default();
+                    j["ilst"] = serde_json::from_str::<serde_json::Value>(&ilst.to_json()?)
+                        .unwrap_or_default();
                 }
                 Ok(j.to_string())
             }

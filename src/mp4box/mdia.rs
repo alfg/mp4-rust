@@ -88,11 +88,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for MdiaBox {
 
         skip_bytes_to(reader, start + size)?;
 
-        Ok(MdiaBox {
-            mdhd,
-            hdlr,
-            minf,
-        })
+        Ok(MdiaBox { mdhd, hdlr, minf })
     }
 }
 

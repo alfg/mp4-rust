@@ -100,11 +100,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for TrafBox {
 
         skip_bytes_to(reader, start + size)?;
 
-        Ok(TrafBox {
-            tfhd,
-            tfdt,
-            trun,
-        })
+        Ok(TrafBox { tfhd, tfdt, trun })
     }
 }
 

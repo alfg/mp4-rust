@@ -39,7 +39,8 @@ impl Mp4Box for EdtsBox {
         let mut j = serde_json::json!({});
         if let Some(ref elst) = self.elst {
             // Parse nested JSON to avoid escaped string representation
-            j["elst"] = serde_json::from_str::<serde_json::Value>(&elst.to_json()?).unwrap_or_default();
+            j["elst"] =
+                serde_json::from_str::<serde_json::Value>(&elst.to_json()?).unwrap_or_default();
         }
         Ok(j.to_string())
     }

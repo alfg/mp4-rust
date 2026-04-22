@@ -50,7 +50,9 @@ impl<R: Read + Seek> ReadBox<&mut R> for DinfBox {
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
-                return Err(Error::InvalidData("dinf box contains a box with a larger size than it"));
+                return Err(Error::InvalidData(
+                    "dinf box contains a box with a larger size than it",
+                ));
             }
 
             match name {
@@ -127,7 +129,8 @@ impl Mp4Box for DrefBox {
         });
 
         if let Some(ref url) = self.url {
-            j["url"] = serde_json::from_str::<serde_json::Value>(&url.to_json()?).unwrap_or_default();
+            j["url"] =
+                serde_json::from_str::<serde_json::Value>(&url.to_json()?).unwrap_or_default();
         }
 
         Ok(j.to_string())
@@ -149,7 +152,9 @@ impl<R: Read + Seek> ReadBox<&mut R> for DrefBox {
         let entry_count = reader.read_u32::<BigEndian>()?;
 
         for _ in 0..entry_count {
-            if current >= end { break; }
+            if current >= end {
+                break;
+            }
 
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
@@ -167,7 +172,11 @@ impl<R: Read + Seek> ReadBox<&mut R> for DrefBox {
 
         skip_bytes_to(reader, start + size)?;
 
-        Ok(DrefBox { version, flags, url })
+        Ok(DrefBox {
+            version,
+            flags,
+            url,
+        })
     }
 }
 
@@ -258,7 +267,11 @@ impl<R: Read + Seek> ReadBox<&mut R> for UrlBox {
 
         skip_bytes_to(reader, start + size)?;
 
-        Ok(UrlBox { version, flags, location })
+        Ok(UrlBox {
+            version,
+            flags,
+            location,
+        })
     }
 }
 

@@ -27,17 +27,23 @@ impl<T> Ratio<T> {
 
 impl Ratio<u16> {
     #[inline]
-    fn to_integer(&self) -> u16 { self.numer / self.denom }
+    fn to_integer(&self) -> u16 {
+        self.numer / self.denom
+    }
 }
 
 impl Ratio<i16> {
     #[inline]
-    fn to_integer(&self) -> i16 { self.numer / self.denom }
+    fn to_integer(&self) -> i16 {
+        self.numer / self.denom
+    }
 }
 
 impl Ratio<u32> {
     #[inline]
-    fn to_integer(&self) -> u32 { self.numer / self.denom }
+    fn to_integer(&self) -> u32 {
+        self.numer / self.denom
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -670,7 +676,11 @@ impl fmt::Display for Mp4Sample {
         write!(
             f,
             "start_time {}, duration {}, rendering_offset {}, is_sync {}, length {}",
-            self.start_time, self.duration, self.rendering_offset, self.is_sync, self.bytes.len()
+            self.start_time,
+            self.duration,
+            self.rendering_offset,
+            self.is_sync,
+            self.bytes.len()
         )
     }
 }

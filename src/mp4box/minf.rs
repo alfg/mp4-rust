@@ -49,10 +49,16 @@ impl Mp4Box for MinfBox {
         // Add optional boxes if they exist (mimicking skip_serializing_if)
         let obj = j.as_object_mut().unwrap();
         if let Some(ref v) = self.vmhd {
-            obj.insert("vmhd".to_string(), serde_json::from_str(&v.to_json()?).unwrap_or_default());
+            obj.insert(
+                "vmhd".to_string(),
+                serde_json::from_str(&v.to_json()?).unwrap_or_default(),
+            );
         }
         if let Some(ref s) = self.smhd {
-            obj.insert("smhd".to_string(), serde_json::from_str(&s.to_json()?).unwrap_or_default());
+            obj.insert(
+                "smhd".to_string(),
+                serde_json::from_str(&s.to_json()?).unwrap_or_default(),
+            );
         }
 
         Ok(j.to_string())

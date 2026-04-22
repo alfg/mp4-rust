@@ -1,7 +1,7 @@
 use crate::mp4box::vpcc::VpccBox;
 use crate::mp4box::*;
-use std::io::{Read, Seek, Write};
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
+use std::io::{Read, Seek, Write};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Vp09Box {

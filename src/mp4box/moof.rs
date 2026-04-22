@@ -36,7 +36,8 @@ impl Mp4Box for MoofBox {
         let mut trafs_json = Vec::new();
         for traf in self.trafs.iter() {
             let json_str = traf.to_json()?;
-            let val: serde_json::Value = serde_json::from_str(&json_str).unwrap_or(serde_json::Value::Null);
+            let val: serde_json::Value =
+                serde_json::from_str(&json_str).unwrap_or(serde_json::Value::Null);
             trafs_json.push(val);
         }
 
@@ -90,10 +91,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for MoofBox {
 
         skip_bytes_to(reader, start + size)?;
 
-        Ok(MoofBox {
-            mfhd,
-            trafs,
-        })
+        Ok(MoofBox { mfhd, trafs })
     }
 }
 

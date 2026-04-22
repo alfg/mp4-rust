@@ -208,8 +208,16 @@ impl Mp4Box for AvcCBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        let sps: Vec<Vec<u8>> = self.sequence_parameter_sets.iter().map(|n| n.bytes.clone()).collect();
-        let pps: Vec<Vec<u8>> = self.picture_parameter_sets.iter().map(|n| n.bytes.clone()).collect();
+        let sps: Vec<Vec<u8>> = self
+            .sequence_parameter_sets
+            .iter()
+            .map(|n| n.bytes.clone())
+            .collect();
+        let pps: Vec<Vec<u8>> = self
+            .picture_parameter_sets
+            .iter()
+            .map(|n| n.bytes.clone())
+            .collect();
 
         let j = serde_json::json!({
             "configuration_version": self.configuration_version,
@@ -224,7 +232,10 @@ impl Mp4Box for AvcCBox {
     }
 
     fn summary(&self) -> Result<String> {
-        Ok(format!("avc_profile_indication={}", self.avc_profile_indication))
+        Ok(format!(
+            "avc_profile_indication={}",
+            self.avc_profile_indication
+        ))
     }
 }
 
@@ -291,7 +302,9 @@ pub struct NalUnit {
 
 impl From<&[u8]> for NalUnit {
     fn from(bytes: &[u8]) -> Self {
-        Self { bytes: bytes.to_vec() }
+        Self {
+            bytes: bytes.to_vec(),
+        }
     }
 }
 

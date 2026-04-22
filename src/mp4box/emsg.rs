@@ -139,13 +139,19 @@ impl<W: Write> WriteBox<&mut W> for EmsgBox {
                 write_null_terminated_str(writer, &self.scheme_id_uri)?;
                 write_null_terminated_str(writer, &self.value)?;
                 writer.write_u32::<BigEndian>(self.timescale)?;
-                writer.write_u32::<BigEndian>(self.presentation_time_delta.ok_or(Error::InvalidData("missing presentation_time_delta"))?)?;
+                writer.write_u32::<BigEndian>(
+                    self.presentation_time_delta
+                        .ok_or(Error::InvalidData("missing presentation_time_delta"))?,
+                )?;
                 writer.write_u32::<BigEndian>(self.event_duration)?;
                 writer.write_u32::<BigEndian>(self.id)?;
             }
             1 => {
                 writer.write_u32::<BigEndian>(self.timescale)?;
-                writer.write_u64::<BigEndian>(self.presentation_time.ok_or(Error::InvalidData("missing presentation_time"))?)?;
+                writer.write_u64::<BigEndian>(
+                    self.presentation_time
+                        .ok_or(Error::InvalidData("missing presentation_time"))?,
+                )?;
                 writer.write_u32::<BigEndian>(self.event_duration)?;
                 writer.write_u32::<BigEndian>(self.id)?;
                 write_null_terminated_str(writer, &self.scheme_id_uri)?;

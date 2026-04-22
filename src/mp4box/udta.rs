@@ -1,6 +1,5 @@
 use std::io::{Read, Seek, Write};
 
-
 use crate::mp4box::meta::MetaBox;
 use crate::mp4box::*;
 
@@ -36,7 +35,8 @@ impl Mp4Box for UdtaBox {
         let mut j = serde_json::json!({});
         if let Some(meta) = &self.meta {
             // Parse nested JSON to avoid escaped string representation
-            j["meta"] = serde_json::from_str::<serde_json::Value>(&meta.to_json()?).unwrap_or_default();
+            j["meta"] =
+                serde_json::from_str::<serde_json::Value>(&meta.to_json()?).unwrap_or_default();
         }
         Ok(j.to_string())
     }

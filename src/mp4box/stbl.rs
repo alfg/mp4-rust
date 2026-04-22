@@ -68,16 +68,28 @@ impl Mp4Box for StblBox {
         // Replicate skip_serializing_if = "Option::is_none"
         let obj = j.as_object_mut().unwrap();
         if let Some(ref c) = self.ctts {
-            obj.insert("ctts".to_string(), serde_json::from_str(&c.to_json()?).unwrap_or_default());
+            obj.insert(
+                "ctts".to_string(),
+                serde_json::from_str(&c.to_json()?).unwrap_or_default(),
+            );
         }
         if let Some(ref s) = self.stss {
-            obj.insert("stss".to_string(), serde_json::from_str(&s.to_json()?).unwrap_or_default());
+            obj.insert(
+                "stss".to_string(),
+                serde_json::from_str(&s.to_json()?).unwrap_or_default(),
+            );
         }
         if let Some(ref s) = self.stco {
-            obj.insert("stco".to_string(), serde_json::from_str(&s.to_json()?).unwrap_or_default());
+            obj.insert(
+                "stco".to_string(),
+                serde_json::from_str(&s.to_json()?).unwrap_or_default(),
+            );
         }
         if let Some(ref c) = self.co64 {
-            obj.insert("co64".to_string(), serde_json::from_str(&c.to_json()?).unwrap_or_default());
+            obj.insert(
+                "co64".to_string(),
+                serde_json::from_str(&c.to_json()?).unwrap_or_default(),
+            );
         }
 
         Ok(j.to_string())

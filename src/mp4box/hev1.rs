@@ -210,10 +210,12 @@ impl Mp4Box for HvcCBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        let arrays_json: Vec<serde_json::Value> = self.arrays
+        let arrays_json: Vec<serde_json::Value> = self
+            .arrays
             .iter()
             .map(|a| {
-                let nalus: Vec<serde_json::Value> = a.nalus
+                let nalus: Vec<serde_json::Value> = a
+                    .nalus
                     .iter()
                     .map(|n| serde_json::json!({ "size": n.size, "data": n.data }))
                     .collect();

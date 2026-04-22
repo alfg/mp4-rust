@@ -40,7 +40,8 @@ impl Mp4Box for IlstBox {
         for (key, value) in &self.items {
             // Convert the key to a string and the value to a JSON object
             let key_str = format!("{:?}", key);
-            let val_json = serde_json::from_str::<serde_json::Value>(&value.to_json()?).unwrap_or_default();
+            let val_json =
+                serde_json::from_str::<serde_json::Value>(&value.to_json()?).unwrap_or_default();
             items_json.insert(key_str, val_json);
         }
 
@@ -67,7 +68,9 @@ impl<R: Read + Seek> ReadBox<&mut R> for IlstBox {
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
-                return Err(Error::InvalidData("ilst box contains a box with a larger size than it"));
+                return Err(Error::InvalidData(
+                    "ilst box contains a box with a larger size than it",
+                ));
             }
 
             match name {

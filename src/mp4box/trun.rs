@@ -90,14 +90,26 @@ impl<R: Read + Seek> ReadBox<&mut R> for TrunBox {
 
         let header_size = HEADER_SIZE + HEADER_EXT_SIZE;
         let mut other_size = size_of::<u32>(); // sample_count
-        if flags & Self::FLAG_DATA_OFFSET > 0 { other_size += size_of::<i32>(); }
-        if flags & Self::FLAG_FIRST_SAMPLE_FLAGS > 0 { other_size += size_of::<u32>(); }
+        if flags & Self::FLAG_DATA_OFFSET > 0 {
+            other_size += size_of::<i32>();
+        }
+        if flags & Self::FLAG_FIRST_SAMPLE_FLAGS > 0 {
+            other_size += size_of::<u32>();
+        }
 
         let mut sample_item_size = 0;
-        if flags & Self::FLAG_SAMPLE_DURATION > 0 { sample_item_size += size_of::<u32>(); }
-        if flags & Self::FLAG_SAMPLE_SIZE > 0 { sample_item_size += size_of::<u32>(); }
-        if flags & Self::FLAG_SAMPLE_FLAGS > 0 { sample_item_size += size_of::<u32>(); }
-        if flags & Self::FLAG_SAMPLE_CTS > 0 { sample_item_size += size_of::<u32>(); }
+        if flags & Self::FLAG_SAMPLE_DURATION > 0 {
+            sample_item_size += size_of::<u32>();
+        }
+        if flags & Self::FLAG_SAMPLE_SIZE > 0 {
+            sample_item_size += size_of::<u32>();
+        }
+        if flags & Self::FLAG_SAMPLE_FLAGS > 0 {
+            sample_item_size += size_of::<u32>();
+        }
+        if flags & Self::FLAG_SAMPLE_CTS > 0 {
+            sample_item_size += size_of::<u32>();
+        }
 
         let sample_count = reader.read_u32::<BigEndian>()?;
 
@@ -114,17 +126,35 @@ impl<R: Read + Seek> ReadBox<&mut R> for TrunBox {
         };
 
         if u64::from(sample_count) * sample_item_size as u64
-            > size.saturating_sub(header_size).saturating_sub(other_size as u64)
+            > size
+                .saturating_sub(header_size)
+                .saturating_sub(other_size as u64)
         {
             return Err(Error::InvalidData(
                 "trun sample_count indicates more values than could fit in the box",
             ));
         }
 
-        let mut sample_durations = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_DURATION > 0 { sample_count as usize } else { 0 });
-        let mut sample_sizes = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_SIZE > 0 { sample_count as usize } else { 0 });
-        let mut sample_flags = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_FLAGS > 0 { sample_count as usize } else { 0 });
-        let mut sample_cts = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_CTS > 0 { sample_count as usize } else { 0 });
+        let mut sample_durations = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_DURATION > 0 {
+            sample_count as usize
+        } else {
+            0
+        });
+        let mut sample_sizes = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_SIZE > 0 {
+            sample_count as usize
+        } else {
+            0
+        });
+        let mut sample_flags = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_FLAGS > 0 {
+            sample_count as usize
+        } else {
+            0
+        });
+        let mut sample_cts = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_CTS > 0 {
+            sample_count as usize
+        } else {
+            0
+        });
 
         for _ in 0..sample_count {
             if flags & Self::FLAG_SAMPLE_DURATION > 0 {

@@ -31,7 +31,8 @@ impl Mp4Box for FtypBox {
 
     fn to_json(&self) -> Result<String> {
         // Convert FourCCs to strings for the JSON array
-        let brands: Vec<String> = self.compatible_brands
+        let brands: Vec<String> = self
+            .compatible_brands
             .iter()
             .map(|b| b.to_string())
             .collect();
@@ -45,7 +46,8 @@ impl Mp4Box for FtypBox {
     }
 
     fn summary(&self) -> Result<String> {
-        let compatible_brands: Vec<String> = self.compatible_brands
+        let compatible_brands: Vec<String> = self
+            .compatible_brands
             .iter()
             .map(|brand| brand.to_string())
             .collect();

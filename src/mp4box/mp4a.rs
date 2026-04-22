@@ -59,7 +59,8 @@ impl Mp4Box for Mp4aBox {
 
     fn to_json(&self) -> Result<String> {
         let esds_json = if let Some(ref esds) = self.esds {
-            serde_json::from_str::<serde_json::Value>(&esds.to_json()?).unwrap_or(serde_json::Value::Null)
+            serde_json::from_str::<serde_json::Value>(&esds.to_json()?)
+                .unwrap_or(serde_json::Value::Null)
         } else {
             serde_json::Value::Null
         };
@@ -115,7 +116,9 @@ impl<R: Read + Seek> ReadBox<&mut R> for Mp4aBox {
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
-                return Err(Error::InvalidData("mp4a box contains a box with a larger size than it"));
+                return Err(Error::InvalidData(
+                    "mp4a box contains a box with a larger size than it",
+                ));
             }
             if name == BoxType::EsdsBox {
                 esds = Some(EsdsBox::read_box(reader, s)?);
@@ -322,7 +325,9 @@ impl ESDescriptor {
 }
 
 impl Descriptor for ESDescriptor {
-    fn desc_tag() -> u8 { 0x03 }
+    fn desc_tag() -> u8 {
+        0x03
+    }
     fn desc_size() -> u32 {
         3 + 1
             + size_of_length(DecoderConfigDescriptor::desc_size())
@@ -346,9 +351,15 @@ impl<R: Read + Seek> ReadDesc<&mut R> for ESDescriptor {
         while current < end {
             let (desc_tag, desc_size) = read_desc(reader)?;
             match desc_tag {
-                0x04 => { dec_config = Some(DecoderConfigDescriptor::read_desc(reader, desc_size)?); }
-                0x06 => { sl_config = Some(SLConfigDescriptor::read_desc(reader, desc_size)?); }
-                _ => { skip_bytes(reader, desc_size as u64)?; }
+                0x04 => {
+                    dec_config = Some(DecoderConfigDescriptor::read_desc(reader, desc_size)?);
+                }
+                0x06 => {
+                    sl_config = Some(SLConfigDescriptor::read_desc(reader, desc_size)?);
+                }
+                _ => {
+                    skip_bytes(reader, desc_size as u64)?;
+                }
             }
             current = reader.stream_position()?;
         }
@@ -410,7 +421,9 @@ impl DecoderConfigDescriptor {
 }
 
 impl Descriptor for DecoderConfigDescriptor {
-    fn desc_tag() -> u8 { 0x04 }
+    fn desc_tag() -> u8 {
+        0x04
+    }
     fn desc_size() -> u32 {
         13 + 1
             + size_of_length(DecoderSpecificDescriptor::desc_size())
@@ -435,8 +448,12 @@ impl<R: Read + Seek> ReadDesc<&mut R> for DecoderConfigDescriptor {
         while current < end {
             let (desc_tag, desc_size) = read_desc(reader)?;
             match desc_tag {
-                0x05 => { dec_specific = Some(DecoderSpecificDescriptor::read_desc(reader, desc_size)?); }
-                _ => { skip_bytes(reader, desc_size as u64)?; }
+                0x05 => {
+                    dec_specific = Some(DecoderSpecificDescriptor::read_desc(reader, desc_size)?);
+                }
+                _ => {
+                    skip_bytes(reader, desc_size as u64)?;
+                }
             }
             current = reader.stream_position()?;
         }
@@ -492,8 +509,12 @@ impl DecoderSpecificDescriptor {
 }
 
 impl Descriptor for DecoderSpecificDescriptor {
-    fn desc_tag() -> u8 { 0x05 }
-    fn desc_size() -> u32 { 2 }
+    fn desc_tag() -> u8 {
+        0x05
+    }
+    fn desc_size() -> u32 {
+        2
+    }
 }
 
 impl<R: Read + Seek> ReadDesc<&mut R> for DecoderSpecificDescriptor {
@@ -510,7 +531,11 @@ impl<R: Read + Seek> ReadDesc<&mut R> for DecoderSpecificDescriptor {
             freq_index = ((byte_a & 0x07) << 1) + (byte_b >> 7);
             chan_conf = get_chan_conf(reader, byte_b, freq_index, false)?;
         }
-        Ok(DecoderSpecificDescriptor { profile, freq_index, chan_conf })
+        Ok(DecoderSpecificDescriptor {
+            profile,
+            freq_index,
+            chan_conf,
+        })
     }
 }
 
@@ -532,7 +557,12 @@ fn get_audio_object_type(byte_a: u8, byte_b: u8) -> u8 {
     profile
 }
 
-fn get_chan_conf<R: Read + Seek>(reader: &mut R, byte_b: u8, freq_index: u8, extended_profile: bool) -> Result<u8> {
+fn get_chan_conf<R: Read + Seek>(
+    reader: &mut R,
+    byte_b: u8,
+    freq_index: u8,
+    extended_profile: bool,
+) -> Result<u8> {
     if freq_index == 15 {
         let sample_rate = reader.read_u24::<BigEndian>()?;
         Ok(((sample_rate >> 4) & 0x0F) as u8)
@@ -548,13 +578,21 @@ fn get_chan_conf<R: Read + Seek>(reader: &mut R, byte_b: u8, freq_index: u8, ext
 pub struct SLConfigDescriptor {}
 
 impl SLConfigDescriptor {
-    pub fn new() -> Self { SLConfigDescriptor {} }
-    fn to_json_value(&self) -> serde_json::Value { serde_json::json!({}) }
+    pub fn new() -> Self {
+        SLConfigDescriptor {}
+    }
+    fn to_json_value(&self) -> serde_json::Value {
+        serde_json::json!({})
+    }
 }
 
 impl Descriptor for SLConfigDescriptor {
-    fn desc_tag() -> u8 { 0x06 }
-    fn desc_size() -> u32 { 1 }
+    fn desc_tag() -> u8 {
+        0x06
+    }
+    fn desc_size() -> u32 {
+        1
+    }
 }
 
 impl<R: Read + Seek> ReadDesc<&mut R> for SLConfigDescriptor {

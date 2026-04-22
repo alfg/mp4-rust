@@ -82,10 +82,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for MvexBox {
 
         skip_bytes_to(reader, start + size)?;
 
-        Ok(MvexBox {
-            mehd,
-            trex,
-        })
+        Ok(MvexBox { mehd, trex })
     }
 }
 
