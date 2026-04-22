@@ -1,17 +1,12 @@
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 use crate::mp4box::{dinf::DinfBox, smhd::SmhdBox, stbl::StblBox, vmhd::VmhdBox};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MinfBox {
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub vmhd: Option<VmhdBox>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub smhd: Option<SmhdBox>,
-
     pub dinf: DinfBox,
     pub stbl: StblBox,
 }
@@ -45,12 +40,32 @@ impl Mp4Box for MinfBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        // Build base object with mandatory fields
+        let mut j = serde_json::json!({
+            "dinf": serde_json::from_str::<serde_json::Value>(&self.dinf.to_json()?).unwrap_or_default(),
+            "stbl": serde_json::from_str::<serde_json::Value>(&self.stbl.to_json()?).unwrap_or_default(),
+        });
+
+        // Add optional boxes if they exist (mimicking skip_serializing_if)
+        let obj = j.as_object_mut().unwrap();
+        if let Some(ref v) = self.vmhd {
+            obj.insert(
+                "vmhd".to_string(),
+                serde_json::from_str(&v.to_json()?).unwrap_or_default(),
+            );
+        }
+        if let Some(ref s) = self.smhd {
+            obj.insert(
+                "smhd".to_string(),
+                serde_json::from_str(&s.to_json()?).unwrap_or_default(),
+            );
+        }
+
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = String::new();
-        Ok(s)
+        Ok(String::new())
     }
 }
 
@@ -66,7 +81,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for MinfBox {
         let mut current = reader.stream_position()?;
         let end = start + size;
         while current < end {
-            // Get box header.
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
@@ -76,41 +90,25 @@ impl<R: Read + Seek> ReadBox<&mut R> for MinfBox {
             }
 
             match name {
-                BoxType::VmhdBox => {
-                    vmhd = Some(VmhdBox::read_box(reader, s)?);
-                }
-                BoxType::SmhdBox => {
-                    smhd = Some(SmhdBox::read_box(reader, s)?);
-                }
-                BoxType::DinfBox => {
-                    dinf = Some(DinfBox::read_box(reader, s)?);
-                }
-                BoxType::StblBox => {
-                    stbl = Some(StblBox::read_box(reader, s)?);
-                }
-                _ => {
-                    // XXX warn!()
-                    skip_box(reader, s)?;
-                }
+                BoxType::VmhdBox => vmhd = Some(VmhdBox::read_box(reader, s)?),
+                BoxType::SmhdBox => smhd = Some(SmhdBox::read_box(reader, s)?),
+                BoxType::DinfBox => dinf = Some(DinfBox::read_box(reader, s)?),
+                BoxType::StblBox => stbl = Some(StblBox::read_box(reader, s)?),
+                _ => skip_box(reader, s)?,
             }
-
             current = reader.stream_position()?;
         }
 
-        if dinf.is_none() {
-            return Err(Error::BoxNotFound(BoxType::DinfBox));
-        }
-        if stbl.is_none() {
-            return Err(Error::BoxNotFound(BoxType::StblBox));
-        }
+        let dinf = dinf.ok_or(Error::BoxNotFound(BoxType::DinfBox))?;
+        let stbl = stbl.ok_or(Error::BoxNotFound(BoxType::StblBox))?;
 
         skip_bytes_to(reader, start + size)?;
 
         Ok(MinfBox {
             vmhd,
             smhd,
-            dinf: dinf.unwrap(),
-            stbl: stbl.unwrap(),
+            dinf,
+            stbl,
         })
     }
 }

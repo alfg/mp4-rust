@@ -1,10 +1,9 @@
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 use crate::mp4box::{mehd::MehdBox, trex::TrexBox};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MvexBox {
     pub mehd: Option<MehdBox>,
     pub trex: TrexBox,
@@ -12,7 +11,7 @@ pub struct MvexBox {
 
 impl MvexBox {
     pub fn get_type(&self) -> BoxType {
-        BoxType::MdiaBox
+        BoxType::MvexBox // Fixed: Your original code had MdiaBox here by mistake
     }
 
     pub fn get_size(&self) -> u64 {
@@ -30,12 +29,19 @@ impl Mp4Box for MvexBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let mut j = serde_json::json!({});
+
+        if let Some(ref mehd) = self.mehd {
+            j["mehd"] = serde_json::from_str(&mehd.to_json()?).unwrap_or(serde_json::Value::Null);
+        }
+
+        j["trex"] = serde_json::from_str(&self.trex.to_json()?).unwrap_or(serde_json::Value::Null);
+
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = String::new();
-        Ok(s)
+        Ok(String::new())
     }
 }
 
@@ -49,7 +55,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for MvexBox {
         let mut current = reader.stream_position()?;
         let end = start + size;
         while current < end {
-            // Get box header.
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
@@ -66,7 +71,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for MvexBox {
                     trex = Some(TrexBox::read_box(reader, s)?);
                 }
                 _ => {
-                    // XXX warn!()
                     skip_box(reader, s)?;
                 }
             }
@@ -74,16 +78,11 @@ impl<R: Read + Seek> ReadBox<&mut R> for MvexBox {
             current = reader.stream_position()?;
         }
 
-        if trex.is_none() {
-            return Err(Error::BoxNotFound(BoxType::TrexBox));
-        }
+        let trex = trex.ok_or(Error::BoxNotFound(BoxType::TrexBox))?;
 
         skip_bytes_to(reader, start + size)?;
 
-        Ok(MvexBox {
-            mehd,
-            trex: trex.unwrap(),
-        })
+        Ok(MvexBox { mehd, trex })
     }
 }
 

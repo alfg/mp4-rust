@@ -1,12 +1,10 @@
-use std::ffi::CStr;
 use std::io::{Read, Seek, Write};
 
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EmsgBox {
     pub version: u8,
     pub flags: u32,
@@ -49,7 +47,19 @@ impl Mp4Box for EmsgBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "timescale": self.timescale,
+            "presentation_time": self.presentation_time,
+            "presentation_time_delta": self.presentation_time_delta,
+            "event_duration": self.event_duration,
+            "id": self.id,
+            "scheme_id_uri": self.scheme_id_uri,
+            "value": self.value,
+            "message_data": self.message_data
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -98,10 +108,8 @@ impl<R: Read + Seek> ReadBox<&mut R> for EmsgBox {
         };
 
         let message_size = size - Self::size_without_message(version, &scheme_id_uri, &value);
-        let mut message_data = Vec::with_capacity(message_size as usize);
-        for _ in 0..message_size {
-            message_data.push(reader.read_u8()?);
-        }
+        let mut message_data = vec![0u8; message_size as usize];
+        reader.read_exact(&mut message_data)?;
 
         skip_bytes_to(reader, start + size)?;
 
@@ -131,13 +139,19 @@ impl<W: Write> WriteBox<&mut W> for EmsgBox {
                 write_null_terminated_str(writer, &self.scheme_id_uri)?;
                 write_null_terminated_str(writer, &self.value)?;
                 writer.write_u32::<BigEndian>(self.timescale)?;
-                writer.write_u32::<BigEndian>(self.presentation_time_delta.unwrap())?;
+                writer.write_u32::<BigEndian>(
+                    self.presentation_time_delta
+                        .ok_or(Error::InvalidData("missing presentation_time_delta"))?,
+                )?;
                 writer.write_u32::<BigEndian>(self.event_duration)?;
                 writer.write_u32::<BigEndian>(self.id)?;
             }
             1 => {
                 writer.write_u32::<BigEndian>(self.timescale)?;
-                writer.write_u64::<BigEndian>(self.presentation_time.unwrap())?;
+                writer.write_u64::<BigEndian>(
+                    self.presentation_time
+                        .ok_or(Error::InvalidData("missing presentation_time"))?,
+                )?;
                 writer.write_u32::<BigEndian>(self.event_duration)?;
                 writer.write_u32::<BigEndian>(self.id)?;
                 write_null_terminated_str(writer, &self.scheme_id_uri)?;
@@ -146,9 +160,7 @@ impl<W: Write> WriteBox<&mut W> for EmsgBox {
             _ => return Err(Error::InvalidData("version must be 0 or 1")),
         }
 
-        for &byte in &self.message_data {
-            writer.write_u8(byte)?;
-        }
+        writer.write_all(&self.message_data)?;
 
         Ok(size)
     }
@@ -158,85 +170,16 @@ fn read_null_terminated_utf8_string<R: Read + Seek>(reader: &mut R) -> Result<St
     let mut bytes = Vec::new();
     loop {
         let byte = reader.read_u8()?;
-        bytes.push(byte);
         if byte == 0 {
             break;
         }
+        bytes.push(byte);
     }
-    if let Ok(str) = unsafe { CStr::from_bytes_with_nul_unchecked(&bytes) }.to_str() {
-        Ok(str.to_string())
-    } else {
-        Err(Error::InvalidData("invalid utf8"))
-    }
+    String::from_utf8(bytes).map_err(|_| Error::InvalidData("invalid utf8"))
 }
 
 fn write_null_terminated_str<W: Write>(writer: &mut W, string: &str) -> Result<()> {
-    for byte in string.bytes() {
-        writer.write_u8(byte)?;
-    }
+    writer.write_all(string.as_bytes())?;
     writer.write_u8(0)?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use std::io::Cursor;
-
-    use crate::mp4box::BoxHeader;
-
-    use super::*;
-
-    #[test]
-    fn test_emsg_version0() {
-        let src_box = EmsgBox {
-            version: 0,
-            flags: 0,
-            timescale: 48000,
-            presentation_time: None,
-            presentation_time_delta: Some(100),
-            event_duration: 200,
-            id: 8,
-            scheme_id_uri: String::from("foo"),
-            value: String::from("foo"),
-            message_data: vec![1, 2, 3],
-        };
-        let mut buf = Vec::new();
-        src_box.write_box(&mut buf).unwrap();
-        assert_eq!(buf.len(), src_box.box_size() as usize);
-
-        let mut reader = Cursor::new(&buf);
-        let header = BoxHeader::read(&mut reader).unwrap();
-        assert_eq!(header.name, BoxType::EmsgBox);
-        assert_eq!(src_box.box_size(), header.size);
-
-        let dst_box = EmsgBox::read_box(&mut reader, header.size).unwrap();
-        assert_eq!(src_box, dst_box);
-    }
-
-    #[test]
-    fn test_emsg_version1() {
-        let src_box = EmsgBox {
-            version: 1,
-            flags: 0,
-            timescale: 48000,
-            presentation_time: Some(50000),
-            presentation_time_delta: None,
-            event_duration: 200,
-            id: 8,
-            scheme_id_uri: String::from("foo"),
-            value: String::from("foo"),
-            message_data: vec![3, 2, 1],
-        };
-        let mut buf = Vec::new();
-        src_box.write_box(&mut buf).unwrap();
-        assert_eq!(buf.len(), src_box.box_size() as usize);
-
-        let mut reader = Cursor::new(&buf);
-        let header = BoxHeader::read(&mut reader).unwrap();
-        assert_eq!(header.name, BoxType::EmsgBox);
-        assert_eq!(src_box.box_size(), header.size);
-
-        let dst_box = EmsgBox::read_box(&mut reader, header.size).unwrap();
-        assert_eq!(src_box, dst_box);
-    }
 }

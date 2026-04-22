@@ -1,10 +1,9 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MehdBox {
     pub version: u8,
     pub flags: u32,
@@ -38,7 +37,12 @@ impl Mp4Box for MehdBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "fragment_duration": self.fragment_duration,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -118,7 +122,7 @@ mod tests {
     #[test]
     fn test_mehd64() {
         let src_box = MehdBox {
-            version: 0,
+            version: 1, // Changed to 1 to test 64-bit logic
             flags: 0,
             fragment_duration: 30439936,
         };

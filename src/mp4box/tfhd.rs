@@ -1,10 +1,9 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TfhdBox {
     pub version: u8,
     pub flags: u32,
@@ -60,7 +59,17 @@ impl Mp4Box for TfhdBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "track_id": self.track_id,
+            "base_data_offset": self.base_data_offset,
+            "sample_description_index": self.sample_description_index,
+            "default_sample_duration": self.default_sample_duration,
+            "default_sample_size": self.default_sample_size,
+            "default_sample_flags": self.default_sample_flags,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {

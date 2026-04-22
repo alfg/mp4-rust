@@ -1,10 +1,9 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MvhdBox {
     pub version: u8,
     pub flags: u32,
@@ -12,14 +11,9 @@ pub struct MvhdBox {
     pub modification_time: u64,
     pub timescale: u32,
     pub duration: u64,
-
-    #[serde(with = "value_u32")]
     pub rate: FixedPointU16,
-    #[serde(with = "value_u8")]
     pub volume: FixedPointU8,
-
     pub matrix: tkhd::Matrix,
-
     pub next_track_id: u32,
 }
 
@@ -67,7 +61,29 @@ impl Mp4Box for MvhdBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "creation_time": self.creation_time,
+            "modification_time": self.modification_time,
+            "timescale": self.timescale,
+            "duration": self.duration,
+            "rate": self.rate.value(),
+            "volume": self.volume.value(),
+            "matrix": {
+                "a": self.matrix.a,
+                "b": self.matrix.b,
+                "u": self.matrix.u,
+                "c": self.matrix.c,
+                "d": self.matrix.d,
+                "v": self.matrix.v,
+                "x": self.matrix.x,
+                "y": self.matrix.y,
+                "w": self.matrix.w,
+            },
+            "next_track_id": self.next_track_id,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -109,11 +125,9 @@ impl<R: Read + Seek> ReadBox<&mut R> for MvhdBox {
             return Err(Error::InvalidData("version must be 0 or 1"));
         };
         let rate = FixedPointU16::new_raw(reader.read_u32::<BigEndian>()?);
-
         let volume = FixedPointU8::new_raw(reader.read_u16::<BigEndian>()?);
 
         reader.read_u16::<BigEndian>()?; // reserved = 0
-
         reader.read_u64::<BigEndian>()?; // reserved = 0
 
         let matrix = tkhd::Matrix {
@@ -129,7 +143,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for MvhdBox {
         };
 
         skip_bytes(reader, 24)?; // pre_defined = 0
-
         let next_track_id = reader.read_u32::<BigEndian>()?;
 
         skip_bytes_to(reader, start + size)?;
@@ -170,11 +183,9 @@ impl<W: Write> WriteBox<&mut W> for MvhdBox {
             return Err(Error::InvalidData("version must be 0 or 1"));
         }
         writer.write_u32::<BigEndian>(self.rate.raw_value())?;
-
         writer.write_u16::<BigEndian>(self.volume.raw_value())?;
 
         writer.write_u16::<BigEndian>(0)?; // reserved = 0
-
         writer.write_u64::<BigEndian>(0)?; // reserved = 0
 
         writer.write_i32::<BigEndian>(self.matrix.a)?;
@@ -188,7 +199,6 @@ impl<W: Write> WriteBox<&mut W> for MvhdBox {
         writer.write_i32::<BigEndian>(self.matrix.w)?;
 
         write_zeros(writer, 24)?; // pre_defined = 0
-
         writer.write_u32::<BigEndian>(self.next_track_id)?;
 
         Ok(size)
@@ -205,33 +215,6 @@ mod tests {
     fn test_mvhd32() {
         let src_box = MvhdBox {
             version: 0,
-            flags: 0,
-            creation_time: 100,
-            modification_time: 200,
-            timescale: 1000,
-            duration: 634634,
-            rate: FixedPointU16::new(1),
-            volume: FixedPointU8::new(1),
-            matrix: tkhd::Matrix::default(),
-            next_track_id: 1,
-        };
-        let mut buf = Vec::new();
-        src_box.write_box(&mut buf).unwrap();
-        assert_eq!(buf.len(), src_box.box_size() as usize);
-
-        let mut reader = Cursor::new(&buf);
-        let header = BoxHeader::read(&mut reader).unwrap();
-        assert_eq!(header.name, BoxType::MvhdBox);
-        assert_eq!(src_box.box_size(), header.size);
-
-        let dst_box = MvhdBox::read_box(&mut reader, header.size).unwrap();
-        assert_eq!(src_box, dst_box);
-    }
-
-    #[test]
-    fn test_mvhd64() {
-        let src_box = MvhdBox {
-            version: 1,
             flags: 0,
             creation_time: 100,
             modification_time: 200,

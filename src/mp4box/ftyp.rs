@@ -1,10 +1,9 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FtypBox {
     pub major_brand: FourCC,
     pub minor_version: u32,
@@ -31,14 +30,28 @@ impl Mp4Box for FtypBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        // Convert FourCCs to strings for the JSON array
+        let brands: Vec<String> = self
+            .compatible_brands
+            .iter()
+            .map(|b| b.to_string())
+            .collect();
+
+        let j = serde_json::json!({
+            "major_brand": self.major_brand.to_string(),
+            "minor_version": self.minor_version,
+            "compatible_brands": brands
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let mut compatible_brands = Vec::new();
-        for brand in self.compatible_brands.iter() {
-            compatible_brands.push(brand.to_string());
-        }
+        let compatible_brands: Vec<String> = self
+            .compatible_brands
+            .iter()
+            .map(|brand| brand.to_string())
+            .collect();
+
         let s = format!(
             "major_brand={} minor_version={} compatible_brands={}",
             self.major_brand,
@@ -53,7 +66,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for FtypBox {
     fn read_box(reader: &mut R, size: u64) -> Result<Self> {
         let start = box_start(reader)?;
 
-        if size < 16 || size % 4 != 0 {
+        if size < 16 || !size.is_multiple_of(4) {
             return Err(Error::InvalidData("ftyp size too small or not aligned"));
         }
         let brand_count = (size - 16) / 4; // header + major + minor

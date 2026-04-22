@@ -1,11 +1,10 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::char::{decode_utf16, REPLACEMENT_CHARACTER};
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MdhdBox {
     pub version: u8,
     pub flags: u32,
@@ -58,7 +57,16 @@ impl Mp4Box for MdhdBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "creation_time": self.creation_time,
+            "modification_time": self.modification_time,
+            "timescale": self.timescale,
+            "duration": self.duration,
+            "language": self.language,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -146,12 +154,9 @@ fn language_string(language: u16) -> String {
     lang[1] = ((language >> 5) & 0x1F) + 0x60;
     lang[2] = ((language) & 0x1F) + 0x60;
 
-    // Decode utf-16 encoded bytes into a string.
-    let lang_str = decode_utf16(lang.iter().cloned())
+    decode_utf16(lang.iter().cloned())
         .map(|r| r.unwrap_or(REPLACEMENT_CHARACTER))
-        .collect::<String>();
-
-    lang_str
+        .collect::<String>()
 }
 
 fn language_code(language: &str) -> u16 {

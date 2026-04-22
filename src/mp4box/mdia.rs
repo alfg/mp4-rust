@@ -1,10 +1,9 @@
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 use crate::mp4box::{hdlr::HdlrBox, mdhd::MdhdBox, minf::MinfBox};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MdiaBox {
     pub mdhd: MdhdBox,
     pub hdlr: HdlrBox,
@@ -31,12 +30,18 @@ impl Mp4Box for MdiaBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        // Build JSON manually by parsing the JSON strings from sub-boxes
+        // to avoid double-escaping.
+        let j = serde_json::json!({
+            "mdhd": serde_json::from_str::<serde_json::Value>(&self.mdhd.to_json()?).unwrap_or_default(),
+            "hdlr": serde_json::from_str::<serde_json::Value>(&self.hdlr.to_json()?).unwrap_or_default(),
+            "minf": serde_json::from_str::<serde_json::Value>(&self.minf.to_json()?).unwrap_or_default(),
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = String::new();
-        Ok(s)
+        Ok(String::new())
     }
 }
 
@@ -51,7 +56,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for MdiaBox {
         let mut current = reader.stream_position()?;
         let end = start + size;
         while current < end {
-            // Get box header.
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
@@ -71,31 +75,20 @@ impl<R: Read + Seek> ReadBox<&mut R> for MdiaBox {
                     minf = Some(MinfBox::read_box(reader, s)?);
                 }
                 _ => {
-                    // XXX warn!()
                     skip_box(reader, s)?;
                 }
             }
-
             current = reader.stream_position()?;
         }
 
-        if mdhd.is_none() {
-            return Err(Error::BoxNotFound(BoxType::MdhdBox));
-        }
-        if hdlr.is_none() {
-            return Err(Error::BoxNotFound(BoxType::HdlrBox));
-        }
-        if minf.is_none() {
-            return Err(Error::BoxNotFound(BoxType::MinfBox));
-        }
+        // Use ok_or for cleaner error handling
+        let mdhd = mdhd.ok_or(Error::BoxNotFound(BoxType::MdhdBox))?;
+        let hdlr = hdlr.ok_or(Error::BoxNotFound(BoxType::HdlrBox))?;
+        let minf = minf.ok_or(Error::BoxNotFound(BoxType::MinfBox))?;
 
         skip_bytes_to(reader, start + size)?;
 
-        Ok(MdiaBox {
-            mdhd: mdhd.unwrap(),
-            hdlr: hdlr.unwrap(),
-            minf: minf.unwrap(),
-        })
+        Ok(MdiaBox { mdhd, hdlr, minf })
     }
 }
 

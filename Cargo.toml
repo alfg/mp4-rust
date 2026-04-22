@@ -15,7 +15,6 @@ include = ["src", "benches", "Cargo.toml", "README", "LICENSE"]
 [dependencies]
 byteorder = "1"
 bytes = "1.1.0"
-serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 [dev-dependencies]

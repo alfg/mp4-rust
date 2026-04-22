@@ -1,18 +1,15 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 use std::mem::size_of;
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StszBox {
     pub version: u8,
     pub flags: u32,
     pub sample_size: u32,
     pub sample_count: u32,
-
-    #[serde(skip_serializing)]
     pub sample_sizes: Vec<u32>,
 }
 
@@ -36,7 +33,14 @@ impl Mp4Box for StszBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        // Manually replicate Serialize while skipping the large sample_sizes vector
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "sample_size": self.sample_size,
+            "sample_count": self.sample_count,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {

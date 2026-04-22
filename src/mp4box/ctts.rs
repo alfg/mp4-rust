@@ -1,16 +1,13 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 use std::mem::size_of;
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CttsBox {
     pub version: u8,
     pub flags: u32,
-
-    #[serde(skip_serializing)]
     pub entries: Vec<CttsEntry>,
 }
 
@@ -24,7 +21,7 @@ impl CttsBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CttsEntry {
     pub sample_count: u32,
     pub sample_offset: i32,
@@ -40,7 +37,12 @@ impl Mp4Box for CttsBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        // Manually construct JSON to skip 'entries'
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -57,9 +59,9 @@ impl<R: Read + Seek> ReadBox<&mut R> for CttsBox {
 
         let header_size = HEADER_SIZE + HEADER_EXT_SIZE;
         let entry_count = reader.read_u32::<BigEndian>()?;
-        let entry_size = size_of::<u32>() + size_of::<i32>(); // sample_count + sample_offset
-                                                              // (sample_offset might be a u32, but the size is the same.)
-        let other_size = size_of::<i32>(); // entry_count
+        let entry_size = size_of::<u32>() + size_of::<i32>();
+        let other_size = size_of::<u32>(); // entry_count is u32
+
         if u64::from(entry_count)
             > size
                 .saturating_sub(header_size)
@@ -70,6 +72,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for CttsBox {
                 "ctts entry_count indicates more entries than could fit in the box",
             ));
         }
+
         let mut entries = Vec::with_capacity(entry_count as usize);
         for _ in 0..entry_count {
             let entry = CttsEntry {

@@ -1,11 +1,11 @@
-use serde::Serialize;
+use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DinfBox {
-    dref: DrefBox,
+    pub dref: DrefBox,
 }
 
 impl DinfBox {
@@ -28,25 +28,25 @@ impl Mp4Box for DinfBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "dref": serde_json::from_str::<serde_json::Value>(&self.dref.to_json()?).unwrap_or_default()
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = String::new();
-        Ok(s)
+        Ok(String::new())
     }
 }
 
 impl<R: Read + Seek> ReadBox<&mut R> for DinfBox {
     fn read_box(reader: &mut R, size: u64) -> Result<Self> {
         let start = box_start(reader)?;
-
         let mut dref = None;
-
         let mut current = reader.stream_position()?;
         let end = start + size;
+
         while current < end {
-            // Get box header.
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
@@ -60,23 +60,16 @@ impl<R: Read + Seek> ReadBox<&mut R> for DinfBox {
                     dref = Some(DrefBox::read_box(reader, s)?);
                 }
                 _ => {
-                    // XXX warn!()
                     skip_box(reader, s)?;
                 }
             }
-
             current = reader.stream_position()?;
         }
 
-        if dref.is_none() {
-            return Err(Error::BoxNotFound(BoxType::DrefBox));
-        }
-
+        let dref = dref.ok_or(Error::BoxNotFound(BoxType::DrefBox))?;
         skip_bytes_to(reader, start + size)?;
 
-        Ok(DinfBox {
-            dref: dref.unwrap(),
-        })
+        Ok(DinfBox { dref })
     }
 }
 
@@ -89,12 +82,10 @@ impl<W: Write> WriteBox<&mut W> for DinfBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrefBox {
     pub version: u8,
     pub flags: u32,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<UrlBox>,
 }
 
@@ -132,40 +123,41 @@ impl Mp4Box for DrefBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let mut j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+        });
+
+        if let Some(ref url) = self.url {
+            j["url"] =
+                serde_json::from_str::<serde_json::Value>(&url.to_json()?).unwrap_or_default();
+        }
+
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = String::new();
-        Ok(s)
+        Ok(String::new())
     }
 }
 
 impl<R: Read + Seek> ReadBox<&mut R> for DrefBox {
     fn read_box(reader: &mut R, size: u64) -> Result<Self> {
         let start = box_start(reader)?;
-
         let mut current = reader.stream_position()?;
-
         let (version, flags) = read_box_header_ext(reader)?;
         let end = start + size;
 
         let mut url = None;
-
         let entry_count = reader.read_u32::<BigEndian>()?;
-        for _i in 0..entry_count {
+
+        for _ in 0..entry_count {
             if current >= end {
                 break;
             }
 
-            // Get box header.
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
-            if s > size {
-                return Err(Error::InvalidData(
-                    "dinf box contains a box with a larger size than it",
-                ));
-            }
 
             match name {
                 BoxType::UrlBox => {
@@ -175,7 +167,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for DrefBox {
                     skip_box(reader, s)?;
                 }
             }
-
             current = reader.stream_position()?;
         }
 
@@ -193,11 +184,9 @@ impl<W: Write> WriteBox<&mut W> for DrefBox {
     fn write_box(&self, writer: &mut W) -> Result<u64> {
         let size = self.box_size();
         BoxHeader::new(self.box_type(), size).write(writer)?;
-
         write_box_header_ext(writer, self.version, self.flags)?;
 
-        writer.write_u32::<BigEndian>(1)?;
-
+        writer.write_u32::<BigEndian>(1)?; // entry_count
         if let Some(ref url) = self.url {
             url.write_box(writer)?;
         }
@@ -206,7 +195,7 @@ impl<W: Write> WriteBox<&mut W> for DrefBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UrlBox {
     pub version: u8,
     pub flags: u32,
@@ -230,11 +219,9 @@ impl UrlBox {
 
     pub fn get_size(&self) -> u64 {
         let mut size = HEADER_SIZE + HEADER_EXT_SIZE;
-
         if !self.location.is_empty() {
-            size += self.location.bytes().len() as u64 + 1;
+            size += self.location.len() as u64 + 1;
         }
-
         size
     }
 }
@@ -249,19 +236,22 @@ impl Mp4Box for UrlBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "location": self.location,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = format!("location={}", self.location);
-        Ok(s)
+        Ok(format!("location={}", self.location))
     }
 }
 
 impl<R: Read + Seek> ReadBox<&mut R> for UrlBox {
     fn read_box(reader: &mut R, size: u64) -> Result<Self> {
         let start = box_start(reader)?;
-
         let (version, flags) = read_box_header_ext(reader)?;
 
         let buf_size = size
@@ -289,7 +279,6 @@ impl<W: Write> WriteBox<&mut W> for UrlBox {
     fn write_box(&self, writer: &mut W) -> Result<u64> {
         let size = self.box_size();
         BoxHeader::new(self.box_type(), size).write(writer)?;
-
         write_box_header_ext(writer, self.version, self.flags)?;
 
         if !self.location.is_empty() {

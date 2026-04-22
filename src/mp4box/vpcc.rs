@@ -1,8 +1,8 @@
 use crate::mp4box::*;
-use crate::Mp4Box;
-use serde::Serialize;
+use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
+use std::io::{Read, Seek, Write};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct VpccBox {
     pub version: u8,
     pub flags: u32,
@@ -32,7 +32,20 @@ impl Mp4Box for VpccBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "profile": self.profile,
+            "level": self.level,
+            "bit_depth": self.bit_depth,
+            "chroma_subsampling": self.chroma_subsampling,
+            "video_full_range_flag": self.video_full_range_flag,
+            "color_primaries": self.color_primaries,
+            "transfer_characteristics": self.transfer_characteristics,
+            "matrix_coefficients": self.matrix_coefficients,
+            "codec_initialization_data_size": self.codec_initialization_data_size
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -47,10 +60,13 @@ impl<R: Read + Seek> ReadBox<&mut R> for VpccBox {
 
         let profile: u8 = reader.read_u8()?;
         let level: u8 = reader.read_u8()?;
-        let (bit_depth, chroma_subsampling, video_full_range_flag) = {
-            let b = reader.read_u8()?;
-            (b >> 4, b << 4 >> 5, b & 0x01 == 1)
-        };
+
+        let b = reader.read_u8()?;
+        let bit_depth = b >> 4;
+        let chroma_subsampling = (b >> 1) & 0x07; // Improved bit manipulation clarity
+        let video_full_range_flag = (b & 0x01) == 1;
+
+        let color_primaries: u8 = reader.read_u8()?;
         let transfer_characteristics: u8 = reader.read_u8()?;
         let matrix_coefficients: u8 = reader.read_u8()?;
         let codec_initialization_data_size: u16 = reader.read_u16::<BigEndian>()?;
@@ -65,7 +81,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for VpccBox {
             bit_depth,
             chroma_subsampling,
             video_full_range_flag,
-            color_primaries: 0,
+            color_primaries,
             transfer_characteristics,
             matrix_coefficients,
             codec_initialization_data_size,
@@ -84,7 +100,7 @@ impl<W: Write> WriteBox<&mut W> for VpccBox {
         writer.write_u8(self.level)?;
         writer.write_u8(
             (self.bit_depth << 4)
-                | (self.chroma_subsampling << 1)
+                | ((self.chroma_subsampling & 0x07) << 1)
                 | (self.video_full_range_flag as u8),
         )?;
         writer.write_u8(self.color_primaries)?;

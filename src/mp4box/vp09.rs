@@ -1,9 +1,9 @@
 use crate::mp4box::vpcc::VpccBox;
 use crate::mp4box::*;
-use crate::Mp4Box;
-use serde::Serialize;
+use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
+use std::io::{Read, Seek, Write};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Vp09Box {
     pub version: u8,
     pub flags: u32,
@@ -71,11 +71,26 @@ impl Mp4Box for Vp09Box {
     }
 
     fn box_size(&self) -> u64 {
-        0x6A
+        HEADER_SIZE + 78 + self.vpcc.box_size()
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "start_code": self.start_code,
+            "data_reference_index": self.data_reference_index,
+            "width": self.width,
+            "height": self.height,
+            "horizresolution": [self.horizresolution.0, self.horizresolution.1],
+            "vertresolution": [self.vertresolution.0, self.vertresolution.1],
+            "frame_count": self.frame_count,
+            "compressorname": String::from_utf8_lossy(&self.compressorname).trim_matches(char::from(0)),
+            "depth": self.depth,
+            "end_code": self.end_code,
+            "vpcc": serde_json::from_str::<serde_json::Value>(&self.vpcc.to_json()?).unwrap_or_default()
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -90,44 +105,36 @@ impl<R: Read + Seek> ReadBox<&mut R> for Vp09Box {
 
         let start_code: u16 = reader.read_u16::<BigEndian>()?;
         let data_reference_index: u16 = reader.read_u16::<BigEndian>()?;
-        let reserved0: [u8; 16] = {
-            let mut buf = [0u8; 16];
-            reader.read_exact(&mut buf)?;
-            buf
-        };
+        let mut reserved0 = [0u8; 16];
+        reader.read_exact(&mut reserved0)?;
+
         let width: u16 = reader.read_u16::<BigEndian>()?;
         let height: u16 = reader.read_u16::<BigEndian>()?;
-        let horizresolution: (u16, u16) = (
+        let horizresolution = (
             reader.read_u16::<BigEndian>()?,
             reader.read_u16::<BigEndian>()?,
         );
-        let vertresolution: (u16, u16) = (
+        let vertresolution = (
             reader.read_u16::<BigEndian>()?,
             reader.read_u16::<BigEndian>()?,
         );
-        let reserved1: [u8; 4] = {
-            let mut buf = [0u8; 4];
-            reader.read_exact(&mut buf)?;
-            buf
-        };
+        let mut reserved1 = [0u8; 4];
+        reader.read_exact(&mut reserved1)?;
+
         let frame_count: u16 = reader.read_u16::<BigEndian>()?;
-        let compressorname: [u8; 32] = {
-            let mut buf = [0u8; 32];
-            reader.read_exact(&mut buf)?;
-            buf
-        };
+        let mut compressorname = [0u8; 32];
+        reader.read_exact(&mut compressorname)?;
+
         let depth: u16 = reader.read_u16::<BigEndian>()?;
         let end_code: u16 = reader.read_u16::<BigEndian>()?;
 
-        let vpcc = {
-            let header = BoxHeader::read(reader)?;
-            if header.size > size {
-                return Err(Error::InvalidData(
-                    "vp09 box contains a box with a larger size than it",
-                ));
-            }
-            VpccBox::read_box(reader, header.size)?
-        };
+        let header = BoxHeader::read(reader)?;
+        if header.size > size {
+            return Err(Error::InvalidData(
+                "vp09 box contains a box with a larger size than it",
+            ));
+        }
+        let vpcc = VpccBox::read_box(reader, header.size)?;
 
         skip_bytes_to(reader, start + size)?;
 
@@ -172,7 +179,7 @@ impl<W: Write> WriteBox<&mut W> for Vp09Box {
         writer.write_all(&self.compressorname)?;
         writer.write_u16::<BigEndian>(self.depth)?;
         writer.write_u16::<BigEndian>(self.end_code)?;
-        VpccBox::write_box(&self.vpcc, writer)?;
+        self.vpcc.write_box(writer)?;
 
         Ok(size)
     }
@@ -185,7 +192,7 @@ mod tests {
     use std::io::Cursor;
 
     #[test]
-    fn test_vpcc() {
+    fn test_vp09() {
         let src_box = Vp09Box::new(&Vp9Config {
             width: 1920,
             height: 1080,

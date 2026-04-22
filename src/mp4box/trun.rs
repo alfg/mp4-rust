@@ -1,11 +1,10 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 use std::mem::size_of;
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TrunBox {
     pub version: u8,
     pub flags: u32,
@@ -13,13 +12,9 @@ pub struct TrunBox {
     pub data_offset: Option<i32>,
     pub first_sample_flags: Option<u32>,
 
-    #[serde(skip_serializing)]
     pub sample_durations: Vec<u32>,
-    #[serde(skip_serializing)]
     pub sample_sizes: Vec<u32>,
-    #[serde(skip_serializing)]
     pub sample_flags: Vec<u32>,
-    #[serde(skip_serializing)]
     pub sample_cts: Vec<u32>,
 }
 
@@ -37,24 +32,26 @@ impl TrunBox {
 
     pub fn get_size(&self) -> u64 {
         let mut sum = HEADER_SIZE + HEADER_EXT_SIZE + 4;
-        if TrunBox::FLAG_DATA_OFFSET & self.flags > 0 {
+        if Self::FLAG_DATA_OFFSET & self.flags > 0 {
             sum += 4;
         }
-        if TrunBox::FLAG_FIRST_SAMPLE_FLAGS & self.flags > 0 {
+        if Self::FLAG_FIRST_SAMPLE_FLAGS & self.flags > 0 {
             sum += 4;
         }
-        if TrunBox::FLAG_SAMPLE_DURATION & self.flags > 0 {
-            sum += 4 * self.sample_count as u64;
+        let mut per_sample: u64 = 0;
+        if Self::FLAG_SAMPLE_DURATION & self.flags > 0 {
+            per_sample += 4;
         }
-        if TrunBox::FLAG_SAMPLE_SIZE & self.flags > 0 {
-            sum += 4 * self.sample_count as u64;
+        if Self::FLAG_SAMPLE_SIZE & self.flags > 0 {
+            per_sample += 4;
         }
-        if TrunBox::FLAG_SAMPLE_FLAGS & self.flags > 0 {
-            sum += 4 * self.sample_count as u64;
+        if Self::FLAG_SAMPLE_FLAGS & self.flags > 0 {
+            per_sample += 4;
         }
-        if TrunBox::FLAG_SAMPLE_CTS & self.flags > 0 {
-            sum += 4 * self.sample_count as u64;
+        if Self::FLAG_SAMPLE_CTS & self.flags > 0 {
+            per_sample += 4;
         }
+        sum += per_sample * self.sample_count as u64;
         sum
     }
 }
@@ -69,11 +66,18 @@ impl Mp4Box for TrunBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "sample_count": self.sample_count,
+            "data_offset": self.data_offset,
+            "first_sample_flags": self.first_sample_flags,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = format!("sample_size={}", self.sample_count);
+        let s = format!("sample_count={}", self.sample_count);
         Ok(s)
     }
 }
@@ -85,33 +89,43 @@ impl<R: Read + Seek> ReadBox<&mut R> for TrunBox {
         let (version, flags) = read_box_header_ext(reader)?;
 
         let header_size = HEADER_SIZE + HEADER_EXT_SIZE;
-        let other_size = size_of::<u32>() // sample_count
-            + if TrunBox::FLAG_DATA_OFFSET & flags > 0 { size_of::<i32>() } else { 0 } // data_offset
-            + if TrunBox::FLAG_FIRST_SAMPLE_FLAGS & flags > 0 { size_of::<u32>() } else { 0 }; // first_sample_flags
-        let sample_size = if TrunBox::FLAG_SAMPLE_DURATION & flags > 0 { size_of::<u32>() } else { 0 } // sample_duration
-            + if TrunBox::FLAG_SAMPLE_SIZE & flags > 0 { size_of::<u32>() } else { 0 } // sample_size
-            + if TrunBox::FLAG_SAMPLE_FLAGS & flags > 0 { size_of::<u32>() } else { 0 } // sample_flags
-            + if TrunBox::FLAG_SAMPLE_CTS & flags > 0 { size_of::<u32>() } else { 0 }; // sample_composition_time_offset
+        let mut other_size = size_of::<u32>(); // sample_count
+        if flags & Self::FLAG_DATA_OFFSET > 0 {
+            other_size += size_of::<i32>();
+        }
+        if flags & Self::FLAG_FIRST_SAMPLE_FLAGS > 0 {
+            other_size += size_of::<u32>();
+        }
+
+        let mut sample_item_size = 0;
+        if flags & Self::FLAG_SAMPLE_DURATION > 0 {
+            sample_item_size += size_of::<u32>();
+        }
+        if flags & Self::FLAG_SAMPLE_SIZE > 0 {
+            sample_item_size += size_of::<u32>();
+        }
+        if flags & Self::FLAG_SAMPLE_FLAGS > 0 {
+            sample_item_size += size_of::<u32>();
+        }
+        if flags & Self::FLAG_SAMPLE_CTS > 0 {
+            sample_item_size += size_of::<u32>();
+        }
 
         let sample_count = reader.read_u32::<BigEndian>()?;
 
-        let data_offset = if TrunBox::FLAG_DATA_OFFSET & flags > 0 {
+        let data_offset = if flags & Self::FLAG_DATA_OFFSET > 0 {
             Some(reader.read_i32::<BigEndian>()?)
         } else {
             None
         };
 
-        let first_sample_flags = if TrunBox::FLAG_FIRST_SAMPLE_FLAGS & flags > 0 {
+        let first_sample_flags = if flags & Self::FLAG_FIRST_SAMPLE_FLAGS > 0 {
             Some(reader.read_u32::<BigEndian>()?)
         } else {
             None
         };
 
-        let mut sample_durations = Vec::new();
-        let mut sample_sizes = Vec::new();
-        let mut sample_flags = Vec::new();
-        let mut sample_cts = Vec::new();
-        if u64::from(sample_count) * sample_size as u64
+        if u64::from(sample_count) * sample_item_size as u64
             > size
                 .saturating_sub(header_size)
                 .saturating_sub(other_size as u64)
@@ -120,38 +134,40 @@ impl<R: Read + Seek> ReadBox<&mut R> for TrunBox {
                 "trun sample_count indicates more values than could fit in the box",
             ));
         }
-        if TrunBox::FLAG_SAMPLE_DURATION & flags > 0 {
-            sample_durations.reserve(sample_count as usize);
-        }
-        if TrunBox::FLAG_SAMPLE_SIZE & flags > 0 {
-            sample_sizes.reserve(sample_count as usize);
-        }
-        if TrunBox::FLAG_SAMPLE_FLAGS & flags > 0 {
-            sample_flags.reserve(sample_count as usize);
-        }
-        if TrunBox::FLAG_SAMPLE_CTS & flags > 0 {
-            sample_cts.reserve(sample_count as usize);
-        }
+
+        let mut sample_durations = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_DURATION > 0 {
+            sample_count as usize
+        } else {
+            0
+        });
+        let mut sample_sizes = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_SIZE > 0 {
+            sample_count as usize
+        } else {
+            0
+        });
+        let mut sample_flags = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_FLAGS > 0 {
+            sample_count as usize
+        } else {
+            0
+        });
+        let mut sample_cts = Vec::with_capacity(if flags & Self::FLAG_SAMPLE_CTS > 0 {
+            sample_count as usize
+        } else {
+            0
+        });
 
         for _ in 0..sample_count {
-            if TrunBox::FLAG_SAMPLE_DURATION & flags > 0 {
-                let duration = reader.read_u32::<BigEndian>()?;
-                sample_durations.push(duration);
+            if flags & Self::FLAG_SAMPLE_DURATION > 0 {
+                sample_durations.push(reader.read_u32::<BigEndian>()?);
             }
-
-            if TrunBox::FLAG_SAMPLE_SIZE & flags > 0 {
-                let sample_size = reader.read_u32::<BigEndian>()?;
-                sample_sizes.push(sample_size);
+            if flags & Self::FLAG_SAMPLE_SIZE > 0 {
+                sample_sizes.push(reader.read_u32::<BigEndian>()?);
             }
-
-            if TrunBox::FLAG_SAMPLE_FLAGS & flags > 0 {
-                let sample_flag = reader.read_u32::<BigEndian>()?;
-                sample_flags.push(sample_flag);
+            if flags & Self::FLAG_SAMPLE_FLAGS > 0 {
+                sample_flags.push(reader.read_u32::<BigEndian>()?);
             }
-
-            if TrunBox::FLAG_SAMPLE_CTS & flags > 0 {
-                let cts = reader.read_u32::<BigEndian>()?;
-                sample_cts.push(cts);
+            if flags & Self::FLAG_SAMPLE_CTS > 0 {
+                sample_cts.push(reader.read_u32::<BigEndian>()?);
             }
         }
 
@@ -185,20 +201,18 @@ impl<W: Write> WriteBox<&mut W> for TrunBox {
         if let Some(v) = self.first_sample_flags {
             writer.write_u32::<BigEndian>(v)?;
         }
-        if self.sample_count != self.sample_sizes.len() as u32 {
-            return Err(Error::InvalidData("sample count out of sync"));
-        }
+
         for i in 0..self.sample_count as usize {
-            if TrunBox::FLAG_SAMPLE_DURATION & self.flags > 0 {
+            if Self::FLAG_SAMPLE_DURATION & self.flags > 0 {
                 writer.write_u32::<BigEndian>(self.sample_durations[i])?;
             }
-            if TrunBox::FLAG_SAMPLE_SIZE & self.flags > 0 {
+            if Self::FLAG_SAMPLE_SIZE & self.flags > 0 {
                 writer.write_u32::<BigEndian>(self.sample_sizes[i])?;
             }
-            if TrunBox::FLAG_SAMPLE_FLAGS & self.flags > 0 {
+            if Self::FLAG_SAMPLE_FLAGS & self.flags > 0 {
                 writer.write_u32::<BigEndian>(self.sample_flags[i])?;
             }
-            if TrunBox::FLAG_SAMPLE_CTS & self.flags > 0 {
+            if Self::FLAG_SAMPLE_CTS & self.flags > 0 {
                 writer.write_u32::<BigEndian>(self.sample_cts[i])?;
             }
         }

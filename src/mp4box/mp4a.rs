@@ -1,16 +1,13 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mp4aBox {
     pub data_reference_index: u16,
     pub channelcount: u16,
     pub samplesize: u16,
-
-    #[serde(with = "value_u32")]
     pub samplerate: FixedPointU16,
     pub esds: Option<EsdsBox>,
 }
@@ -61,7 +58,21 @@ impl Mp4Box for Mp4aBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let esds_json = if let Some(ref esds) = self.esds {
+            serde_json::from_str::<serde_json::Value>(&esds.to_json()?)
+                .unwrap_or(serde_json::Value::Null)
+        } else {
+            serde_json::Value::Null
+        };
+
+        let j = serde_json::json!({
+            "data_reference_index": self.data_reference_index,
+            "channelcount": self.channelcount,
+            "samplesize": self.samplesize,
+            "samplerate": self.samplerate.raw_value(),
+            "esds": esds_json,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -91,12 +102,10 @@ impl<R: Read + Seek> ReadBox<&mut R> for Mp4aBox {
         let samplerate = FixedPointU16::new_raw(reader.read_u32::<BigEndian>()?);
 
         if version == 1 {
-            // Skip QTFF
             reader.read_u64::<BigEndian>()?;
             reader.read_u64::<BigEndian>()?;
         }
 
-        // Find esds in mp4a or wave
         let mut esds = None;
         let end = start + size;
         loop {
@@ -114,10 +123,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for Mp4aBox {
             if name == BoxType::EsdsBox {
                 esds = Some(EsdsBox::read_box(reader, s)?);
                 break;
-            } else if name == BoxType::WaveBox {
-                // Typically contains frma, mp4a, esds, and a terminator atom
             } else {
-                // Skip boxes
                 let skip_to = current + s;
                 skip_bytes_to(reader, skip_to)?;
             }
@@ -158,7 +164,7 @@ impl<W: Write> WriteBox<&mut W> for Mp4aBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EsdsBox {
     pub version: u8,
     pub flags: u32,
@@ -189,7 +195,12 @@ impl Mp4Box for EsdsBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "es_desc": self.es_desc.to_json_value(),
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -200,11 +211,9 @@ impl Mp4Box for EsdsBox {
 impl<R: Read + Seek> ReadBox<&mut R> for EsdsBox {
     fn read_box(reader: &mut R, size: u64) -> Result<Self> {
         let start = box_start(reader)?;
-
         let (version, flags) = read_box_header_ext(reader)?;
 
         let mut es_desc = None;
-
         let mut current = reader.stream_position()?;
         let end = start + size;
         while current < end {
@@ -236,11 +245,8 @@ impl<W: Write> WriteBox<&mut W> for EsdsBox {
     fn write_box(&self, writer: &mut W) -> Result<u64> {
         let size = self.box_size();
         BoxHeader::new(self.box_type(), size).write(writer)?;
-
         write_box_header_ext(writer, self.version, self.flags)?;
-
         self.es_desc.write_desc(writer)?;
-
         Ok(size)
     }
 }
@@ -260,7 +266,6 @@ trait WriteDesc<T>: Sized {
 
 fn read_desc<R: Read>(reader: &mut R) -> Result<(u8, u32)> {
     let tag = reader.read_u8()?;
-
     let mut size: u32 = 0;
     for _ in 0..4 {
         let b = reader.read_u8()?;
@@ -269,7 +274,6 @@ fn read_desc<R: Read>(reader: &mut R) -> Result<(u8, u32)> {
             break;
         }
     }
-
     Ok((tag, size))
 }
 
@@ -284,13 +288,7 @@ fn size_of_length(size: u32) -> u32 {
 
 fn write_desc<W: Write>(writer: &mut W, tag: u8, size: u32) -> Result<u64> {
     writer.write_u8(tag)?;
-
-    if size as u64 > std::u32::MAX as u64 {
-        return Err(Error::InvalidData("invalid descriptor length range"));
-    }
-
     let nbytes = size_of_length(size);
-
     for i in 0..nbytes {
         let mut b = (size >> ((nbytes - i - 1) * 7)) as u8 & 0x7F;
         if i < nbytes - 1 {
@@ -298,14 +296,12 @@ fn write_desc<W: Write>(writer: &mut W, tag: u8, size: u32) -> Result<u64> {
         }
         writer.write_u8(b)?;
     }
-
     Ok(1 + nbytes as u64)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ESDescriptor {
     pub es_id: u16,
-
     pub dec_config: DecoderConfigDescriptor,
     pub sl_config: SLConfigDescriptor,
 }
@@ -318,13 +314,20 @@ impl ESDescriptor {
             sl_config: SLConfigDescriptor::new(),
         }
     }
+
+    fn to_json_value(&self) -> serde_json::Value {
+        serde_json::json!({
+            "es_id": self.es_id,
+            "dec_config": self.dec_config.to_json_value(),
+            "sl_config": self.sl_config.to_json_value(),
+        })
+    }
 }
 
 impl Descriptor for ESDescriptor {
     fn desc_tag() -> u8 {
         0x03
     }
-
     fn desc_size() -> u32 {
         3 + 1
             + size_of_length(DecoderConfigDescriptor::desc_size())
@@ -338,13 +341,11 @@ impl Descriptor for ESDescriptor {
 impl<R: Read + Seek> ReadDesc<&mut R> for ESDescriptor {
     fn read_desc(reader: &mut R, size: u32) -> Result<Self> {
         let start = reader.stream_position()?;
-
         let es_id = reader.read_u16::<BigEndian>()?;
-        reader.read_u8()?; // XXX flags must be 0
+        reader.read_u8()?;
 
         let mut dec_config = None;
         let mut sl_config = None;
-
         let mut current = reader.stream_position()?;
         let end = start + size as u64;
         while current < end {
@@ -362,7 +363,6 @@ impl<R: Read + Seek> ReadDesc<&mut R> for ESDescriptor {
             }
             current = reader.stream_position()?;
         }
-
         Ok(ESDescriptor {
             es_id,
             dec_config: dec_config.unwrap_or_default(),
@@ -375,18 +375,15 @@ impl<W: Write> WriteDesc<&mut W> for ESDescriptor {
     fn write_desc(&self, writer: &mut W) -> Result<u32> {
         let size = Self::desc_size();
         write_desc(writer, Self::desc_tag(), size)?;
-
         writer.write_u16::<BigEndian>(self.es_id)?;
         writer.write_u8(0)?;
-
         self.dec_config.write_desc(writer)?;
         self.sl_config.write_desc(writer)?;
-
         Ok(size)
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DecoderConfigDescriptor {
     pub object_type_indication: u8,
     pub stream_type: u8,
@@ -394,21 +391,32 @@ pub struct DecoderConfigDescriptor {
     pub buffer_size_db: u32,
     pub max_bitrate: u32,
     pub avg_bitrate: u32,
-
     pub dec_specific: DecoderSpecificDescriptor,
 }
 
 impl DecoderConfigDescriptor {
     pub fn new(config: &AacConfig) -> Self {
         Self {
-            object_type_indication: 0x40, // XXX AAC
-            stream_type: 0x05,            // XXX Audio
+            object_type_indication: 0x40,
+            stream_type: 0x05,
             up_stream: 0,
             buffer_size_db: 0,
-            max_bitrate: config.bitrate, // XXX
+            max_bitrate: config.bitrate,
             avg_bitrate: config.bitrate,
             dec_specific: DecoderSpecificDescriptor::new(config),
         }
+    }
+
+    fn to_json_value(&self) -> serde_json::Value {
+        serde_json::json!({
+            "object_type_indication": self.object_type_indication,
+            "stream_type": self.stream_type,
+            "up_stream": self.up_stream,
+            "buffer_size_db": self.buffer_size_db,
+            "max_bitrate": self.max_bitrate,
+            "avg_bitrate": self.avg_bitrate,
+            "dec_specific": self.dec_specific.to_json_value(),
+        })
     }
 }
 
@@ -416,7 +424,6 @@ impl Descriptor for DecoderConfigDescriptor {
     fn desc_tag() -> u8 {
         0x04
     }
-
     fn desc_size() -> u32 {
         13 + 1
             + size_of_length(DecoderSpecificDescriptor::desc_size())
@@ -427,7 +434,6 @@ impl Descriptor for DecoderConfigDescriptor {
 impl<R: Read + Seek> ReadDesc<&mut R> for DecoderConfigDescriptor {
     fn read_desc(reader: &mut R, size: u32) -> Result<Self> {
         let start = reader.stream_position()?;
-
         let object_type_indication = reader.read_u8()?;
         let byte_a = reader.read_u8()?;
         let stream_type = (byte_a & 0xFC) >> 2;
@@ -437,7 +443,6 @@ impl<R: Read + Seek> ReadDesc<&mut R> for DecoderConfigDescriptor {
         let avg_bitrate = reader.read_u32::<BigEndian>()?;
 
         let mut dec_specific = None;
-
         let mut current = reader.stream_position()?;
         let end = start + size as u64;
         while current < end {
@@ -452,7 +457,6 @@ impl<R: Read + Seek> ReadDesc<&mut R> for DecoderConfigDescriptor {
             }
             current = reader.stream_position()?;
         }
-
         Ok(DecoderConfigDescriptor {
             object_type_indication,
             stream_type,
@@ -469,20 +473,17 @@ impl<W: Write> WriteDesc<&mut W> for DecoderConfigDescriptor {
     fn write_desc(&self, writer: &mut W) -> Result<u32> {
         let size = Self::desc_size();
         write_desc(writer, Self::desc_tag(), size)?;
-
         writer.write_u8(self.object_type_indication)?;
-        writer.write_u8((self.stream_type << 2) + (self.up_stream & 0x02) + 1)?; // 1 reserved
+        writer.write_u8((self.stream_type << 2) + (self.up_stream & 0x02) + 1)?;
         writer.write_u24::<BigEndian>(self.buffer_size_db)?;
         writer.write_u32::<BigEndian>(self.max_bitrate)?;
         writer.write_u32::<BigEndian>(self.avg_bitrate)?;
-
         self.dec_specific.write_desc(writer)?;
-
         Ok(size)
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DecoderSpecificDescriptor {
     pub profile: u8,
     pub freq_index: u8,
@@ -497,46 +498,23 @@ impl DecoderSpecificDescriptor {
             chan_conf: config.chan_conf as u8,
         }
     }
+
+    fn to_json_value(&self) -> serde_json::Value {
+        serde_json::json!({
+            "profile": self.profile,
+            "freq_index": self.freq_index,
+            "chan_conf": self.chan_conf,
+        })
+    }
 }
 
 impl Descriptor for DecoderSpecificDescriptor {
     fn desc_tag() -> u8 {
         0x05
     }
-
     fn desc_size() -> u32 {
         2
     }
-}
-
-fn get_audio_object_type(byte_a: u8, byte_b: u8) -> u8 {
-    let mut profile = byte_a >> 3;
-    if profile == 31 {
-        profile = 32 + ((byte_a & 7) | (byte_b >> 5));
-    }
-
-    profile
-}
-
-fn get_chan_conf<R: Read + Seek>(
-    reader: &mut R,
-    byte_b: u8,
-    freq_index: u8,
-    extended_profile: bool,
-) -> Result<u8> {
-    let chan_conf;
-    if freq_index == 15 {
-        // Skip the 24 bit sample rate
-        let sample_rate = reader.read_u24::<BigEndian>()?;
-        chan_conf = ((sample_rate >> 4) & 0x0F) as u8;
-    } else if extended_profile {
-        let byte_c = reader.read_u8()?;
-        chan_conf = (byte_b & 1) | (byte_c & 0xE0);
-    } else {
-        chan_conf = (byte_b >> 3) & 0x0F;
-    }
-
-    Ok(chan_conf)
 }
 
 impl<R: Read + Seek> ReadDesc<&mut R> for DecoderSpecificDescriptor {
@@ -553,7 +531,6 @@ impl<R: Read + Seek> ReadDesc<&mut R> for DecoderSpecificDescriptor {
             freq_index = ((byte_a & 0x07) << 1) + (byte_b >> 7);
             chan_conf = get_chan_conf(reader, byte_b, freq_index, false)?;
         }
-
         Ok(DecoderSpecificDescriptor {
             profile,
             freq_index,
@@ -566,20 +543,46 @@ impl<W: Write> WriteDesc<&mut W> for DecoderSpecificDescriptor {
     fn write_desc(&self, writer: &mut W) -> Result<u32> {
         let size = Self::desc_size();
         write_desc(writer, Self::desc_tag(), size)?;
-
         writer.write_u8((self.profile << 3) + (self.freq_index >> 1))?;
         writer.write_u8((self.freq_index << 7) + (self.chan_conf << 3))?;
-
         Ok(size)
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+fn get_audio_object_type(byte_a: u8, byte_b: u8) -> u8 {
+    let mut profile = byte_a >> 3;
+    if profile == 31 {
+        profile = 32 + ((byte_a & 7) | (byte_b >> 5));
+    }
+    profile
+}
+
+fn get_chan_conf<R: Read + Seek>(
+    reader: &mut R,
+    byte_b: u8,
+    freq_index: u8,
+    extended_profile: bool,
+) -> Result<u8> {
+    if freq_index == 15 {
+        let sample_rate = reader.read_u24::<BigEndian>()?;
+        Ok(((sample_rate >> 4) & 0x0F) as u8)
+    } else if extended_profile {
+        let byte_c = reader.read_u8()?;
+        Ok((byte_b & 1) | (byte_c & 0xE0))
+    } else {
+        Ok((byte_b >> 3) & 0x0F)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SLConfigDescriptor {}
 
 impl SLConfigDescriptor {
     pub fn new() -> Self {
         SLConfigDescriptor {}
+    }
+    fn to_json_value(&self) -> serde_json::Value {
+        serde_json::json!({})
     }
 }
 
@@ -587,7 +590,6 @@ impl Descriptor for SLConfigDescriptor {
     fn desc_tag() -> u8 {
         0x06
     }
-
     fn desc_size() -> u32 {
         1
     }
@@ -595,8 +597,7 @@ impl Descriptor for SLConfigDescriptor {
 
 impl<R: Read + Seek> ReadDesc<&mut R> for SLConfigDescriptor {
     fn read_desc(reader: &mut R, _size: u32) -> Result<Self> {
-        reader.read_u8()?; // pre-defined
-
+        reader.read_u8()?;
         Ok(SLConfigDescriptor {})
     }
 }
@@ -605,8 +606,7 @@ impl<W: Write> WriteDesc<&mut W> for SLConfigDescriptor {
     fn write_desc(&self, writer: &mut W) -> Result<u32> {
         let size = Self::desc_size();
         write_desc(writer, Self::desc_tag(), size)?;
-
-        writer.write_u8(2)?; // pre-defined
+        writer.write_u8(2)?;
         Ok(size)
     }
 }

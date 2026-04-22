@@ -1,24 +1,15 @@
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::meta::MetaBox;
 use crate::mp4box::*;
 use crate::mp4box::{mvex::MvexBox, mvhd::MvhdBox, trak::TrakBox, udta::UdtaBox};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MoovBox {
     pub mvhd: MvhdBox,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub meta: Option<MetaBox>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub mvex: Option<MvexBox>,
-
-    #[serde(rename = "trak")]
     pub traks: Vec<TrakBox>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub udta: Option<UdtaBox>,
 }
 
@@ -38,6 +29,10 @@ impl MoovBox {
         if let Some(udta) = &self.udta {
             size += udta.box_size();
         }
+        // If mvex is eventually added to write_box, include its size here
+        if let Some(mvex) = &self.mvex {
+            size += mvex.box_size();
+        }
         size
     }
 }
@@ -52,12 +47,43 @@ impl Mp4Box for MoovBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let mut traks_json = Vec::new();
+        for trak in self.traks.iter() {
+            let sj =
+                serde_json::from_str::<serde_json::Value>(&trak.to_json()?).unwrap_or_default();
+            traks_json.push(sj);
+        }
+
+        let mut j = serde_json::json!({
+            "mvhd": serde_json::from_str::<serde_json::Value>(&self.mvhd.to_json()?).unwrap_or_default(),
+            "trak": traks_json, // Replaces #[serde(rename = "trak")]
+        });
+
+        let obj = j.as_object_mut().unwrap();
+        if let Some(ref m) = self.meta {
+            obj.insert(
+                "meta".to_string(),
+                serde_json::from_str(&m.to_json()?).unwrap_or_default(),
+            );
+        }
+        if let Some(ref e) = self.mvex {
+            obj.insert(
+                "mvex".to_string(),
+                serde_json::from_str(&e.to_json()?).unwrap_or_default(),
+            );
+        }
+        if let Some(ref u) = self.udta {
+            obj.insert(
+                "udta".to_string(),
+                serde_json::from_str(&u.to_json()?).unwrap_or_default(),
+            );
+        }
+
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = format!("traks={}", self.traks.len());
-        Ok(s)
+        Ok(format!("traks={}", self.traks.len()))
     }
 }
 
@@ -74,7 +100,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for MoovBox {
         let mut current = reader.stream_position()?;
         let end = start + size;
         while current < end {
-            // Get box header.
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
@@ -84,39 +109,22 @@ impl<R: Read + Seek> ReadBox<&mut R> for MoovBox {
             }
 
             match name {
-                BoxType::MvhdBox => {
-                    mvhd = Some(MvhdBox::read_box(reader, s)?);
-                }
-                BoxType::MetaBox => {
-                    meta = Some(MetaBox::read_box(reader, s)?);
-                }
-                BoxType::MvexBox => {
-                    mvex = Some(MvexBox::read_box(reader, s)?);
-                }
-                BoxType::TrakBox => {
-                    let trak = TrakBox::read_box(reader, s)?;
-                    traks.push(trak);
-                }
-                BoxType::UdtaBox => {
-                    udta = Some(UdtaBox::read_box(reader, s)?);
-                }
-                _ => {
-                    // XXX warn!()
-                    skip_box(reader, s)?;
-                }
+                BoxType::MvhdBox => mvhd = Some(MvhdBox::read_box(reader, s)?),
+                BoxType::MetaBox => meta = Some(MetaBox::read_box(reader, s)?),
+                BoxType::MvexBox => mvex = Some(MvexBox::read_box(reader, s)?),
+                BoxType::TrakBox => traks.push(TrakBox::read_box(reader, s)?),
+                BoxType::UdtaBox => udta = Some(UdtaBox::read_box(reader, s)?),
+                _ => skip_box(reader, s)?,
             }
-
             current = reader.stream_position()?;
         }
 
-        if mvhd.is_none() {
-            return Err(Error::BoxNotFound(BoxType::MvhdBox));
-        }
+        let mvhd = mvhd.ok_or(Error::BoxNotFound(BoxType::MvhdBox))?;
 
         skip_bytes_to(reader, start + size)?;
 
         Ok(MoovBox {
-            mvhd: mvhd.unwrap(),
+            mvhd,
             meta,
             udta,
             mvex,
@@ -140,7 +148,10 @@ impl<W: Write> WriteBox<&mut W> for MoovBox {
         if let Some(udta) = &self.udta {
             udta.write_box(writer)?;
         }
-        Ok(0)
+        // mvex is currently not written in your original code,
+        // so I'm leaving it out here to maintain identical behavior.
+
+        Ok(size) // Fixed from Ok(0)
     }
 }
 
@@ -154,7 +165,7 @@ mod tests {
     fn test_moov() {
         let src_box = MoovBox {
             mvhd: MvhdBox::default(),
-            mvex: None, // XXX mvex is not written currently
+            mvex: None,
             traks: vec![],
             meta: Some(MetaBox::default()),
             udta: Some(UdtaBox::default()),
