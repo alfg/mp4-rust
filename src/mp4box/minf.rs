@@ -3,7 +3,7 @@ use std::io::{Read, Seek, Write};
 use crate::mp4box::*;
 use crate::mp4box::{dinf::DinfBox, smhd::SmhdBox, stbl::StblBox, vmhd::VmhdBox};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MinfBox {
     pub vmhd: Option<VmhdBox>,
     pub smhd: Option<SmhdBox>,

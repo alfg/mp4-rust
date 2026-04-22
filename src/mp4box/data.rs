@@ -6,7 +6,7 @@ use std::{
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DataBox {
     pub data: Vec<u8>,
     pub data_type: DataType,

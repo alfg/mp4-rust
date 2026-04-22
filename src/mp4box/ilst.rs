@@ -7,7 +7,7 @@ use byteorder::ByteOrder;
 use crate::mp4box::data::DataBox;
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct IlstBox {
     pub items: HashMap<MetadataKey, IlstItemBox>,
 }
@@ -114,7 +114,7 @@ impl<W: Write> WriteBox<&mut W> for IlstBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct IlstItemBox {
     pub data: DataBox,
 }

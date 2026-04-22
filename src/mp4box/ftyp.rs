@@ -3,7 +3,7 @@ use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FtypBox {
     pub major_brand: FourCC,
     pub minor_version: u32,

@@ -7,7 +7,7 @@ pub enum TrackFlag {
     TrackEnabled = 0x000001,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TkhdBox {
     pub version: u8,
     pub flags: u32,
@@ -42,7 +42,7 @@ impl Default for TkhdBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Matrix {
     pub a: i32,
     pub b: i32,

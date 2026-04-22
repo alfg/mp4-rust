@@ -3,7 +3,7 @@ use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hev1Box {
     pub data_reference_index: u16,
     pub width: u16,
@@ -163,7 +163,7 @@ impl<W: Write> WriteBox<&mut W> for Hev1Box {
     }
 }
 
-#[derive(Default, Debug, Clone, PartialEq, Eq)] // Removed Serialize
+#[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct HvcCBox {
     pub configuration_version: u8,
     pub general_profile_space: u8,
@@ -271,13 +271,13 @@ impl Mp4Box for HvcCBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HvcCArrayNalu {
     pub size: u16,
     pub data: Vec<u8>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HvcCArray {
     pub completeness: bool,
     pub nal_unit_type: u8,

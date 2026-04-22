@@ -4,7 +4,7 @@ use std::mem::size_of;
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CttsBox {
     pub version: u8,
     pub flags: u32,
@@ -21,7 +21,7 @@ impl CttsBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CttsEntry {
     pub sample_count: u32,
     pub sample_offset: i32,

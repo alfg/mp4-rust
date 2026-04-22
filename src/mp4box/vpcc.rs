@@ -2,7 +2,7 @@ use crate::mp4box::*;
 use std::io::{Read, Seek, Write};
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct VpccBox {
     pub version: u8,
     pub flags: u32,

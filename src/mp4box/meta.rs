@@ -4,7 +4,7 @@ use crate::mp4box::hdlr::HdlrBox;
 use crate::mp4box::ilst::IlstBox;
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq)] // Removed Serialize and attributes
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MetaBox {
     Mdir {
         ilst: Option<IlstBox>,
