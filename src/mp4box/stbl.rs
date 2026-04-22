@@ -1,4 +1,4 @@
-use serde::Serialize;
+// Removed use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
@@ -7,23 +7,15 @@ use crate::mp4box::{
     stsz::StszBox, stts::SttsBox,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct StblBox {
     pub stsd: StsdBox,
     pub stts: SttsBox,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub ctts: Option<CttsBox>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub stss: Option<StssBox>,
     pub stsc: StscBox,
     pub stsz: StszBox,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub stco: Option<StcoBox>,
-
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub co64: Option<Co64Box>,
 }
 
@@ -64,12 +56,36 @@ impl Mp4Box for StblBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        // Manually build the JSON object.
+        // We call .to_json() on child boxes and parse them back into Value
+        // to avoid double-escaping strings.
+        let mut j = serde_json::json!({
+            "stsd": serde_json::from_str::<serde_json::Value>(&self.stsd.to_json()?).unwrap_or_default(),
+            "stts": serde_json::from_str::<serde_json::Value>(&self.stts.to_json()?).unwrap_or_default(),
+            "stsc": serde_json::from_str::<serde_json::Value>(&self.stsc.to_json()?).unwrap_or_default(),
+            "stsz": serde_json::from_str::<serde_json::Value>(&self.stsz.to_json()?).unwrap_or_default(),
+        });
+
+        // Replicate skip_serializing_if = "Option::is_none"
+        let obj = j.as_object_mut().unwrap();
+        if let Some(ref c) = self.ctts {
+            obj.insert("ctts".to_string(), serde_json::from_str(&c.to_json()?).unwrap_or_default());
+        }
+        if let Some(ref s) = self.stss {
+            obj.insert("stss".to_string(), serde_json::from_str(&s.to_json()?).unwrap_or_default());
+        }
+        if let Some(ref s) = self.stco {
+            obj.insert("stco".to_string(), serde_json::from_str(&s.to_json()?).unwrap_or_default());
+        }
+        if let Some(ref c) = self.co64 {
+            obj.insert("co64".to_string(), serde_json::from_str(&c.to_json()?).unwrap_or_default());
+        }
+
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = String::new();
-        Ok(s)
+        Ok(String::new())
     }
 }
 
@@ -89,7 +105,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for StblBox {
         let mut current = reader.stream_position()?;
         let end = start + size;
         while current < end {
-            // Get box header.
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
@@ -99,50 +114,24 @@ impl<R: Read + Seek> ReadBox<&mut R> for StblBox {
             }
 
             match name {
-                BoxType::StsdBox => {
-                    stsd = Some(StsdBox::read_box(reader, s)?);
-                }
-                BoxType::SttsBox => {
-                    stts = Some(SttsBox::read_box(reader, s)?);
-                }
-                BoxType::CttsBox => {
-                    ctts = Some(CttsBox::read_box(reader, s)?);
-                }
-                BoxType::StssBox => {
-                    stss = Some(StssBox::read_box(reader, s)?);
-                }
-                BoxType::StscBox => {
-                    stsc = Some(StscBox::read_box(reader, s)?);
-                }
-                BoxType::StszBox => {
-                    stsz = Some(StszBox::read_box(reader, s)?);
-                }
-                BoxType::StcoBox => {
-                    stco = Some(StcoBox::read_box(reader, s)?);
-                }
-                BoxType::Co64Box => {
-                    co64 = Some(Co64Box::read_box(reader, s)?);
-                }
-                _ => {
-                    // XXX warn!()
-                    skip_box(reader, s)?;
-                }
+                BoxType::StsdBox => stsd = Some(StsdBox::read_box(reader, s)?),
+                BoxType::SttsBox => stts = Some(SttsBox::read_box(reader, s)?),
+                BoxType::CttsBox => ctts = Some(CttsBox::read_box(reader, s)?),
+                BoxType::StssBox => stss = Some(StssBox::read_box(reader, s)?),
+                BoxType::StscBox => stsc = Some(StscBox::read_box(reader, s)?),
+                BoxType::StszBox => stsz = Some(StszBox::read_box(reader, s)?),
+                BoxType::StcoBox => stco = Some(StcoBox::read_box(reader, s)?),
+                BoxType::Co64Box => co64 = Some(Co64Box::read_box(reader, s)?),
+                _ => skip_box(reader, s)?,
             }
             current = reader.stream_position()?;
         }
 
-        if stsd.is_none() {
-            return Err(Error::BoxNotFound(BoxType::StsdBox));
-        }
-        if stts.is_none() {
-            return Err(Error::BoxNotFound(BoxType::SttsBox));
-        }
-        if stsc.is_none() {
-            return Err(Error::BoxNotFound(BoxType::StscBox));
-        }
-        if stsz.is_none() {
-            return Err(Error::BoxNotFound(BoxType::StszBox));
-        }
+        let stsd = stsd.ok_or(Error::BoxNotFound(BoxType::StsdBox))?;
+        let stts = stts.ok_or(Error::BoxNotFound(BoxType::SttsBox))?;
+        let stsc = stsc.ok_or(Error::BoxNotFound(BoxType::StscBox))?;
+        let stsz = stsz.ok_or(Error::BoxNotFound(BoxType::StszBox))?;
+
         if stco.is_none() && co64.is_none() {
             return Err(Error::Box2NotFound(BoxType::StcoBox, BoxType::Co64Box));
         }
@@ -150,12 +139,12 @@ impl<R: Read + Seek> ReadBox<&mut R> for StblBox {
         skip_bytes_to(reader, start + size)?;
 
         Ok(StblBox {
-            stsd: stsd.unwrap(),
-            stts: stts.unwrap(),
+            stsd,
+            stts,
             ctts,
             stss,
-            stsc: stsc.unwrap(),
-            stsz: stsz.unwrap(),
+            stsc,
+            stsz,
             stco,
             co64,
         })
