@@ -2,9 +2,7 @@ name: Rust
 
 on:
   push:
-    branches: [ master ]
-  pull_request:
-    branches: [ master ]
+    branches: ["**"]
 
 env:
   CARGO_TERM_COLOR: always
@@ -38,12 +36,12 @@ jobs:
         with:
           command: clippy
           args: --no-deps -- -D warnings
-      
+
       - name: Cargo build
         uses: actions-rs/cargo@v1
         with:
           command: build
-      
+
       - name: Cargo test
         uses: actions-rs/cargo@v1
         with:
