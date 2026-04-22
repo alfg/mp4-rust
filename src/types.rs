@@ -693,8 +693,7 @@ pub fn creation_time(creation_time: u64) -> u64 {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum DataType {
     #[default]
     Binary = 0x000000,
@@ -702,7 +701,6 @@ pub enum DataType {
     Image = 0x00000D,
     TempoCpil = 0x000015,
 }
-
 
 impl TryFrom<u32> for DataType {
     type Error = Error;
