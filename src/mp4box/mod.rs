@@ -56,8 +56,6 @@
 //! free
 //!
 
-#![allow(clippy::wrong_self_convention)]
-
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 use std::convert::TryInto;
 use std::io::{Read, Seek, SeekFrom, Write};
