@@ -1,19 +1,14 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Avc1Box {
     pub data_reference_index: u16,
     pub width: u16,
     pub height: u16,
-
-    #[serde(with = "value_u32")]
     pub horizresolution: FixedPointU16,
-
-    #[serde(with = "value_u32")]
     pub vertresolution: FixedPointU16,
     pub frame_count: u16,
     pub depth: u16,
@@ -68,7 +63,17 @@ impl Mp4Box for Avc1Box {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "data_reference_index": self.data_reference_index,
+            "width": self.width,
+            "height": self.height,
+            "horizresolution": self.horizresolution.raw_value(),
+            "vertresolution": self.vertresolution.raw_value(),
+            "frame_count": self.frame_count,
+            "depth": self.depth,
+            "avcc": serde_json::from_str::<serde_json::Value>(&self.avcc.to_json()?).unwrap_or(serde_json::Value::Null),
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -116,9 +121,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for Avc1Box {
             }
             if name == BoxType::AvcCBox {
                 let avcc = AvcCBox::read_box(reader, s)?;
-
                 skip_bytes_to(reader, start + size)?;
-
                 return Ok(Avc1Box {
                     data_reference_index,
                     width,
@@ -154,18 +157,16 @@ impl<W: Write> WriteBox<&mut W> for Avc1Box {
         writer.write_u32::<BigEndian>(self.vertresolution.raw_value())?;
         writer.write_u32::<BigEndian>(0)?; // reserved
         writer.write_u16::<BigEndian>(self.frame_count)?;
-        // skip compressorname
         write_zeros(writer, 32)?;
         writer.write_u16::<BigEndian>(self.depth)?;
         writer.write_i16::<BigEndian>(-1)?; // pre-defined
 
         self.avcc.write_box(writer)?;
-
         Ok(size)
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct AvcCBox {
     pub configuration_version: u8,
     pub avc_profile_indication: u8,
@@ -207,12 +208,23 @@ impl Mp4Box for AvcCBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let sps: Vec<Vec<u8>> = self.sequence_parameter_sets.iter().map(|n| n.bytes.clone()).collect();
+        let pps: Vec<Vec<u8>> = self.picture_parameter_sets.iter().map(|n| n.bytes.clone()).collect();
+
+        let j = serde_json::json!({
+            "configuration_version": self.configuration_version,
+            "avc_profile_indication": self.avc_profile_indication,
+            "profile_compatibility": self.profile_compatibility,
+            "avc_level_indication": self.avc_level_indication,
+            "length_size_minus_one": self.length_size_minus_one,
+            "sequence_parameter_sets": sps,
+            "picture_parameter_sets": pps,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = format!("avc_profile_indication={}", self.avc_profile_indication);
-        Ok(s)
+        Ok(format!("avc_profile_indication={}", self.avc_profile_indication))
     }
 }
 
@@ -228,14 +240,12 @@ impl<R: Read + Seek> ReadBox<&mut R> for AvcCBox {
         let num_of_spss = reader.read_u8()? & 0x1F;
         let mut sequence_parameter_sets = Vec::with_capacity(num_of_spss as usize);
         for _ in 0..num_of_spss {
-            let nal_unit = NalUnit::read(reader)?;
-            sequence_parameter_sets.push(nal_unit);
+            sequence_parameter_sets.push(NalUnit::read(reader)?);
         }
         let num_of_ppss = reader.read_u8()?;
         let mut picture_parameter_sets = Vec::with_capacity(num_of_ppss as usize);
         for _ in 0..num_of_ppss {
-            let nal_unit = NalUnit::read(reader)?;
-            picture_parameter_sets.push(nal_unit);
+            picture_parameter_sets.push(NalUnit::read(reader)?);
         }
 
         skip_bytes_to(reader, start + size)?;
@@ -274,16 +284,14 @@ impl<W: Write> WriteBox<&mut W> for AvcCBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct NalUnit {
     pub bytes: Vec<u8>,
 }
 
 impl From<&[u8]> for NalUnit {
     fn from(bytes: &[u8]) -> Self {
-        Self {
-            bytes: bytes.to_vec(),
-        }
+        Self { bytes: bytes.to_vec() }
     }
 }
 

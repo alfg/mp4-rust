@@ -1,17 +1,22 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 use std::mem::size_of;
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StscBox {
     pub version: u8,
     pub flags: u32,
-
-    #[serde(skip_serializing)]
     pub entries: Vec<StscEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StscEntry {
+    pub first_chunk: u32,
+    pub samples_per_chunk: u32,
+    pub sample_description_index: u32,
+    pub first_sample: u32,
 }
 
 impl StscBox {
@@ -24,14 +29,6 @@ impl StscBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
-pub struct StscEntry {
-    pub first_chunk: u32,
-    pub samples_per_chunk: u32,
-    pub sample_description_index: u32,
-    pub first_sample: u32,
-}
-
 impl Mp4Box for StscBox {
     fn box_type(&self) -> BoxType {
         self.get_type()
@@ -42,7 +39,11 @@ impl Mp4Box for StscBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -59,8 +60,9 @@ impl<R: Read + Seek> ReadBox<&mut R> for StscBox {
 
         let header_size = HEADER_SIZE + HEADER_EXT_SIZE;
         let other_size = size_of::<u32>(); // entry_count
-        let entry_size = size_of::<u32>() + size_of::<u32>() + size_of::<u32>(); // first_chunk + samples_per_chunk + sample_description_index
+        let entry_size = size_of::<u32>() + size_of::<u32>() + size_of::<u32>();
         let entry_count = reader.read_u32::<BigEndian>()?;
+
         if u64::from(entry_count)
             > size
                 .saturating_sub(header_size)
@@ -71,6 +73,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for StscBox {
                 "stsc entry_count indicates more entries than could fit in the box",
             ));
         }
+
         let mut entries = Vec::with_capacity(entry_count as usize);
         for _ in 0..entry_count {
             let entry = StscEntry {

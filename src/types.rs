@@ -1,4 +1,3 @@
-use serde::Serialize;
 use std::borrow::Cow;
 use std::convert::TryFrom;
 use std::fmt;
@@ -7,9 +6,8 @@ use crate::mp4box::*;
 use crate::*;
 
 pub use bytes::Bytes;
-// pub use num_rational::Ratio;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Ratio<T> {
     numer: T,
     denom: T,
@@ -42,7 +40,7 @@ impl Ratio<u32> {
     fn to_integer(&self) -> u32 { self.numer / self.denom }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FixedPointU8(Ratio<u16>);
 
 impl FixedPointU8 {
@@ -63,7 +61,7 @@ impl FixedPointU8 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FixedPointI8(Ratio<i16>);
 
 impl FixedPointI8 {
@@ -84,7 +82,7 @@ impl FixedPointI8 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FixedPointU16(Ratio<u32>);
 
 impl FixedPointU16 {
@@ -119,7 +117,7 @@ impl fmt::Display for BoxType {
     }
 }
 
-#[derive(Default, PartialEq, Eq, Clone, Copy, Serialize)]
+#[derive(Default, PartialEq, Eq, Clone, Copy)]
 pub struct FourCC {
     pub value: [u8; 4],
 }
@@ -663,7 +661,7 @@ impl PartialEq for Mp4Sample {
             && self.duration == other.duration
             && self.rendering_offset == other.rendering_offset
             && self.is_sync == other.is_sync
-            && self.bytes.len() == other.bytes.len() // XXX for easy check
+            && self.bytes.len() == other.bytes.len()
     }
 }
 
@@ -672,17 +670,12 @@ impl fmt::Display for Mp4Sample {
         write!(
             f,
             "start_time {}, duration {}, rendering_offset {}, is_sync {}, length {}",
-            self.start_time,
-            self.duration,
-            self.rendering_offset,
-            self.is_sync,
-            self.bytes.len()
+            self.start_time, self.duration, self.rendering_offset, self.is_sync, self.bytes.len()
         )
     }
 }
 
 pub fn creation_time(creation_time: u64) -> u64 {
-    // convert from MP4 epoch (1904-01-01) to Unix epoch (1970-01-01)
     if creation_time >= 2082844800 {
         creation_time - 2082844800
     } else {
@@ -690,7 +683,7 @@ pub fn creation_time(creation_time: u64) -> u64 {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DataType {
     Binary = 0x000000,
     Text = 0x000001,
@@ -698,7 +691,6 @@ pub enum DataType {
     TempoCpil = 0x000015,
 }
 
-#[allow(clippy::derivable_impls)]
 impl std::default::Default for DataType {
     fn default() -> Self {
         DataType::Binary
@@ -718,7 +710,7 @@ impl TryFrom<u32> for DataType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MetadataKey {
     Title,
     Year,
@@ -727,13 +719,9 @@ pub enum MetadataKey {
 }
 
 pub trait Metadata<'a> {
-    /// The video's title
     fn title(&'_ self) -> Option<Cow<'_, str>>;
-    /// The video's release year
     fn year(&self) -> Option<u32>;
-    /// The video's poster (cover art)
     fn poster(&self) -> Option<&[u8]>;
-    /// The video's summary
     fn summary(&'_ self) -> Option<Cow<'_, str>>;
 }
 

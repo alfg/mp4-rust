@@ -1,10 +1,9 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tx3gBox {
     pub data_reference_index: u16,
     pub display_flags: u32,
@@ -15,7 +14,7 @@ pub struct Tx3gBox {
     pub style_record: [u8; 12],
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RgbaColor {
     pub red: u8,
     pub green: u8,
@@ -62,7 +61,21 @@ impl Mp4Box for Tx3gBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "data_reference_index": self.data_reference_index,
+            "display_flags": self.display_flags,
+            "horizontal_justification": self.horizontal_justification,
+            "vertical_justification": self.vertical_justification,
+            "bg_color_rgba": {
+                "red": self.bg_color_rgba.red,
+                "green": self.bg_color_rgba.green,
+                "blue": self.bg_color_rgba.blue,
+                "alpha": self.bg_color_rgba.alpha,
+            },
+            "box_record": self.box_record,
+            "style_record": self.style_record,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -98,18 +111,10 @@ impl<R: Read + Seek> ReadBox<&mut R> for Tx3gBox {
             reader.read_i16::<BigEndian>()?,
         ];
         let style_record: [u8; 12] = [
-            reader.read_u8()?,
-            reader.read_u8()?,
-            reader.read_u8()?,
-            reader.read_u8()?,
-            reader.read_u8()?,
-            reader.read_u8()?,
-            reader.read_u8()?,
-            reader.read_u8()?,
-            reader.read_u8()?,
-            reader.read_u8()?,
-            reader.read_u8()?,
-            reader.read_u8()?,
+            reader.read_u8()?, reader.read_u8()?, reader.read_u8()?,
+            reader.read_u8()?, reader.read_u8()?, reader.read_u8()?,
+            reader.read_u8()?, reader.read_u8()?, reader.read_u8()?,
+            reader.read_u8()?, reader.read_u8()?, reader.read_u8()?,
         ];
 
         skip_bytes_to(reader, start + size)?;

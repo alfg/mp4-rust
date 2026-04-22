@@ -1,15 +1,12 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SmhdBox {
     pub version: u8,
     pub flags: u32,
-
-    #[serde(with = "value_i16")]
     pub balance: FixedPointI8,
 }
 
@@ -43,7 +40,12 @@ impl Mp4Box for SmhdBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "balance": self.balance.raw_value(),
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
