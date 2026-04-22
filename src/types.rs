@@ -7,7 +7,40 @@ use crate::mp4box::*;
 use crate::*;
 
 pub use bytes::Bytes;
-pub use num_rational::Ratio;
+// pub use num_rational::Ratio;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+struct Ratio<T> {
+    numer: T,
+    denom: T,
+}
+
+impl<T> Ratio<T> {
+    #[inline]
+    const fn new_raw(numer: T, denom: T) -> Self {
+        Self { numer, denom }
+    }
+
+    #[inline]
+    const fn numer(&self) -> &T {
+        &self.numer
+    }
+}
+
+impl Ratio<u16> {
+    #[inline]
+    fn to_integer(&self) -> u16 { self.numer / self.denom }
+}
+
+impl Ratio<i16> {
+    #[inline]
+    fn to_integer(&self) -> i16 { self.numer / self.denom }
+}
+
+impl Ratio<u32> {
+    #[inline]
+    fn to_integer(&self) -> u32 { self.numer / self.denom }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct FixedPointU8(Ratio<u16>);
@@ -695,17 +728,17 @@ pub enum MetadataKey {
 
 pub trait Metadata<'a> {
     /// The video's title
-    fn title(&self) -> Option<Cow<str>>;
+    fn title(&'_ self) -> Option<Cow<'_, str>>;
     /// The video's release year
     fn year(&self) -> Option<u32>;
     /// The video's poster (cover art)
     fn poster(&self) -> Option<&[u8]>;
     /// The video's summary
-    fn summary(&self) -> Option<Cow<str>>;
+    fn summary(&'_ self) -> Option<Cow<'_, str>>;
 }
 
 impl<'a, T: Metadata<'a>> Metadata<'a> for &'a T {
-    fn title(&self) -> Option<Cow<str>> {
+    fn title(&'_ self) -> Option<Cow<'_, str>> {
         (**self).title()
     }
 
@@ -717,13 +750,13 @@ impl<'a, T: Metadata<'a>> Metadata<'a> for &'a T {
         (**self).poster()
     }
 
-    fn summary(&self) -> Option<Cow<str>> {
+    fn summary(&'_ self) -> Option<Cow<'_, str>> {
         (**self).summary()
     }
 }
 
 impl<'a, T: Metadata<'a>> Metadata<'a> for Option<T> {
-    fn title(&self) -> Option<Cow<str>> {
+    fn title(&'_ self) -> Option<Cow<'_, str>> {
         self.as_ref().and_then(|t| t.title())
     }
 
@@ -735,7 +768,7 @@ impl<'a, T: Metadata<'a>> Metadata<'a> for Option<T> {
         self.as_ref().and_then(|t| t.poster())
     }
 
-    fn summary(&self) -> Option<Cow<str>> {
+    fn summary(&'_ self) -> Option<Cow<'_, str>> {
         self.as_ref().and_then(|t| t.summary())
     }
 }
