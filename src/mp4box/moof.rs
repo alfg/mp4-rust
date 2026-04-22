@@ -1,14 +1,11 @@
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 use crate::mp4box::{mfhd::MfhdBox, traf::TrafBox};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct MoofBox {
     pub mfhd: MfhdBox,
-
-    #[serde(rename = "traf")]
     pub trafs: Vec<TrafBox>,
 }
 
@@ -36,7 +33,18 @@ impl Mp4Box for MoofBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let mut trafs_json = Vec::new();
+        for traf in self.trafs.iter() {
+            let json_str = traf.to_json()?;
+            let val: serde_json::Value = serde_json::from_str(&json_str).unwrap_or(serde_json::Value::Null);
+            trafs_json.push(val);
+        }
+
+        let j = serde_json::json!({
+            "mfhd": serde_json::from_str::<serde_json::Value>(&self.mfhd.to_json()?).unwrap_or(serde_json::Value::Null),
+            "traf": trafs_json,
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -55,7 +63,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for MoofBox {
         let mut current = reader.stream_position()?;
         let end = start + size;
         while current < end {
-            // Get box header.
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
@@ -73,21 +80,18 @@ impl<R: Read + Seek> ReadBox<&mut R> for MoofBox {
                     trafs.push(traf);
                 }
                 _ => {
-                    // XXX warn!()
                     skip_box(reader, s)?;
                 }
             }
             current = reader.stream_position()?;
         }
 
-        if mfhd.is_none() {
-            return Err(Error::BoxNotFound(BoxType::MfhdBox));
-        }
+        let mfhd = mfhd.ok_or(Error::BoxNotFound(BoxType::MfhdBox))?;
 
         skip_bytes_to(reader, start + size)?;
 
         Ok(MoofBox {
-            mfhd: mfhd.unwrap(),
+            mfhd,
             trafs,
         })
     }
@@ -102,6 +106,6 @@ impl<W: Write> WriteBox<&mut W> for MoofBox {
         for traf in self.trafs.iter() {
             traf.write_box(writer)?;
         }
-        Ok(0)
+        Ok(size) // Fixed: return size instead of 0
     }
 }

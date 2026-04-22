@@ -383,18 +383,6 @@ mod value_i16 {
     }
 }
 
-mod value_u8 {
-    use crate::types::FixedPointU8;
-    use serde::{self, Serializer};
-
-    pub fn serialize<S>(fixed: &FixedPointU8, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_u8(fixed.value())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

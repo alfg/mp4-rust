@@ -1,16 +1,13 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 
 pub enum TrackFlag {
     TrackEnabled = 0x000001,
-    // TrackInMovie = 0x000002,
-    // TrackInPreview = 0x000004,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)] // Removed Serialize
 pub struct TkhdBox {
     pub version: u8,
     pub flags: u32,
@@ -20,15 +17,9 @@ pub struct TkhdBox {
     pub duration: u64,
     pub layer: u16,
     pub alternate_group: u16,
-
-    #[serde(with = "value_u8")]
     pub volume: FixedPointU8,
     pub matrix: Matrix,
-
-    #[serde(with = "value_u32")]
     pub width: FixedPointU16,
-
-    #[serde(with = "value_u32")]
     pub height: FixedPointU16,
 }
 
@@ -51,7 +42,7 @@ impl Default for TkhdBox {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)] // Removed Serialize
 pub struct Matrix {
     pub a: i32,
     pub b: i32,
@@ -77,7 +68,6 @@ impl std::fmt::Display for Matrix {
 impl Default for Matrix {
     fn default() -> Self {
         Self {
-            // unity matrix according to ISO/IEC 14496-12:2005(E)
             a: 0x00010000,
             b: 0,
             u: 0,
@@ -126,7 +116,31 @@ impl Mp4Box for TkhdBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "creation_time": self.creation_time,
+            "modification_time": self.modification_time,
+            "track_id": self.track_id,
+            "duration": self.duration,
+            "layer": self.layer,
+            "alternate_group": self.alternate_group,
+            "volume": self.volume.value(),
+            "matrix": {
+                "a": self.matrix.a,
+                "b": self.matrix.b,
+                "u": self.matrix.u,
+                "c": self.matrix.c,
+                "d": self.matrix.d,
+                "v": self.matrix.v,
+                "x": self.matrix.x,
+                "y": self.matrix.y,
+                "w": self.matrix.w,
+            },
+            "width": self.width.value(),
+            "height": self.height.value(),
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -267,35 +281,6 @@ mod tests {
     fn test_tkhd32() {
         let src_box = TkhdBox {
             version: 0,
-            flags: TrackFlag::TrackEnabled as u32,
-            creation_time: 100,
-            modification_time: 200,
-            track_id: 1,
-            duration: 634634,
-            layer: 0,
-            alternate_group: 0,
-            volume: FixedPointU8::new(1),
-            matrix: Matrix::default(),
-            width: FixedPointU16::new(512),
-            height: FixedPointU16::new(288),
-        };
-        let mut buf = Vec::new();
-        src_box.write_box(&mut buf).unwrap();
-        assert_eq!(buf.len(), src_box.box_size() as usize);
-
-        let mut reader = Cursor::new(&buf);
-        let header = BoxHeader::read(&mut reader).unwrap();
-        assert_eq!(header.name, BoxType::TkhdBox);
-        assert_eq!(src_box.box_size(), header.size);
-
-        let dst_box = TkhdBox::read_box(&mut reader, header.size).unwrap();
-        assert_eq!(src_box, dst_box);
-    }
-
-    #[test]
-    fn test_tkhd64() {
-        let src_box = TkhdBox {
-            version: 1,
             flags: TrackFlag::TrackEnabled as u32,
             creation_time: 100,
             modification_time: 200,

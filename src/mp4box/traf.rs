@@ -1,10 +1,9 @@
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 
 use crate::mp4box::*;
 use crate::mp4box::{tfdt::TfdtBox, tfhd::TfhdBox, trun::TrunBox};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TrafBox {
     pub tfhd: TfhdBox,
     pub tfdt: Option<TfdtBox>,
@@ -39,12 +38,24 @@ impl Mp4Box for TrafBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        let mut j = serde_json::json!({});
+
+        // Manual nesting to avoid dyn-compatibility and Serialize issues
+        j["tfhd"] = serde_json::from_str(&self.tfhd.to_json()?).unwrap_or(serde_json::Value::Null);
+
+        if let Some(ref tfdt) = self.tfdt {
+            j["tfdt"] = serde_json::from_str(&tfdt.to_json()?).unwrap_or(serde_json::Value::Null);
+        }
+
+        if let Some(ref trun) = self.trun {
+            j["trun"] = serde_json::from_str(&trun.to_json()?).unwrap_or(serde_json::Value::Null);
+        }
+
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
-        let s = String::new();
-        Ok(s)
+        Ok(String::new())
     }
 }
 
@@ -59,7 +70,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for TrafBox {
         let mut current = reader.stream_position()?;
         let end = start + size;
         while current < end {
-            // Get box header.
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
             if s > size {
@@ -79,7 +89,6 @@ impl<R: Read + Seek> ReadBox<&mut R> for TrafBox {
                     trun = Some(TrunBox::read_box(reader, s)?);
                 }
                 _ => {
-                    // XXX warn!()
                     skip_box(reader, s)?;
                 }
             }
@@ -87,14 +96,12 @@ impl<R: Read + Seek> ReadBox<&mut R> for TrafBox {
             current = reader.stream_position()?;
         }
 
-        if tfhd.is_none() {
-            return Err(Error::BoxNotFound(BoxType::TfhdBox));
-        }
+        let tfhd = tfhd.ok_or(Error::BoxNotFound(BoxType::TfhdBox))?;
 
         skip_bytes_to(reader, start + size)?;
 
         Ok(TrafBox {
-            tfhd: tfhd.unwrap(),
+            tfhd,
             tfdt,
             trun,
         })

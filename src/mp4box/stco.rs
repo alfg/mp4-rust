@@ -1,16 +1,13 @@
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
-use serde::Serialize;
 use std::io::{Read, Seek, Write};
 use std::mem::size_of;
 
 use crate::mp4box::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)] // Removed Serialize
 pub struct StcoBox {
     pub version: u8,
     pub flags: u32,
-
-    #[serde(skip_serializing)]
     pub entries: Vec<u32>,
 }
 
@@ -34,7 +31,13 @@ impl Mp4Box for StcoBox {
     }
 
     fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self).unwrap())
+        // Replicating #[serde(skip_serializing)] for the entries vector
+        let j = serde_json::json!({
+            "version": self.version,
+            "flags": self.flags,
+            "entry_count": self.entries.len()
+        });
+        Ok(j.to_string())
     }
 
     fn summary(&self) -> Result<String> {
@@ -53,6 +56,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for StcoBox {
         let other_size = size_of::<u32>(); // entry_count
         let entry_size = size_of::<u32>(); // chunk_offset
         let entry_count = reader.read_u32::<BigEndian>()?;
+
         if u64::from(entry_count)
             > size
                 .saturating_sub(header_size)
@@ -63,8 +67,9 @@ impl<R: Read + Seek> ReadBox<&mut R> for StcoBox {
                 "stco entry_count indicates more entries than could fit in the box",
             ));
         }
+
         let mut entries = Vec::with_capacity(entry_count as usize);
-        for _i in 0..entry_count {
+        for _ in 0..entry_count {
             let chunk_offset = reader.read_u32::<BigEndian>()?;
             entries.push(chunk_offset);
         }
