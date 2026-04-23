@@ -1,5 +1,5 @@
-use mp4::{Mp4Config, Mp4Writer};
 use mp4::error::Error;
+use mp4::{Mp4Config, Mp4Writer};
 
 use std::io::Cursor;
 

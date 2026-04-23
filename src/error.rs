@@ -26,9 +26,13 @@ impl std::fmt::Display for Error {
             Error::BoxInTrakNotFound(id, t) => write!(f, "trak[{}].{} not found", id, t),
             Error::BoxInTrafNotFound(id, t) => write!(f, "traf[{}].{} not found", id, t),
             Error::BoxInStblNotFound(id, t) => write!(f, "trak[{}].stbl.{} not found", id, t),
-            Error::EntryInStblNotFound(id, t, entry) => write!(f, "trak[{}].stbl.{}.entry[{}] not found", id, t, entry),
-            Error::EntryInTrunNotFound(id, t, entry) => write!(f, "traf[{}].trun.{}.entry[{}] not found", id, t, entry),
-            Error::UnsupportedBoxVersion(t, v) => write!(f, "{} version {} is not supported", t, v)
+            Error::EntryInStblNotFound(id, t, entry) => {
+                write!(f, "trak[{}].stbl.{}.entry[{}] not found", id, t, entry)
+            }
+            Error::EntryInTrunNotFound(id, t, entry) => {
+                write!(f, "traf[{}].trun.{}.entry[{}] not found", id, t, entry)
+            }
+            Error::UnsupportedBoxVersion(t, v) => write!(f, "{} version {} is not supported", t, v),
         }
     }
 }

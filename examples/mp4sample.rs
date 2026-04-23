@@ -1,7 +1,6 @@
-
 use std::fs::File;
-use std::io::BufReader;
 use std::io::prelude::*;
+use std::io::BufReader;
 use std::path::Path;
 
 use mp4::error::Error;

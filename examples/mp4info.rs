@@ -1,11 +1,10 @@
-
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::BufReader;
 use std::path::Path;
 
-use mp4::{Mp4Track, TrackType};
 use mp4::error::Error;
+use mp4::{Mp4Track, TrackType};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
