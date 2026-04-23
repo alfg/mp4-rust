@@ -1,8 +1,8 @@
-use std::env;
+
 use std::fs::File;
 
 fn main() {
-    let args: Vec<String> = env::args().collect();
+    let args: Vec<String> = std::env::args().collect();
 
     if args.len() < 2 {
         println!("Usage: simple <filename>");

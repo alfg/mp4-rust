@@ -1,8 +1,9 @@
 use bytes::BytesMut;
-use std::cmp;
 use std::convert::TryFrom;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::time::Duration;
+
+use error::Error;
 
 use crate::mp4box::traf::TrafBox;
 use crate::mp4box::trak::TrakBox;
@@ -890,7 +891,7 @@ impl Mp4TrackWriter {
         } else {
             let mut max_size = 0;
             for sample_size in self.trak.mdia.minf.stbl.stsz.sample_sizes.iter() {
-                max_size = cmp::max(max_size, *sample_size);
+                max_size = std::cmp::max(max_size, *sample_size);
             }
             max_size
         }

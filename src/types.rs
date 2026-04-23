@@ -9,6 +9,8 @@ use crate::*;
 
 pub use bytes::Bytes;
 
+use error::Error;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Ratio<T> {
     numer: T,

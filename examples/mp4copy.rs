@@ -1,16 +1,18 @@
-use std::env;
+
 use std::fs::File;
 use std::io::prelude::*;
-use std::io::{self, BufReader, BufWriter};
+use std::io::{BufReader, BufWriter};
 use std::path::Path;
 
 use mp4::{
-    AacConfig, AvcConfig, HevcConfig, MediaConfig, MediaType, Mp4Config, Result, TrackConfig,
+    AacConfig, AvcConfig, HevcConfig, MediaConfig, MediaType, Mp4Config, TrackConfig,
     TtxtConfig, Vp9Config,
 };
 
+use mp4::error::Error;
+
 fn main() {
-    let args: Vec<String> = env::args().collect();
+    let args: Vec<String> = std::env::args().collect();
 
     if args.len() < 3 {
         println!("Usage: mp4copy <source file> <target file>");
@@ -18,11 +20,11 @@ fn main() {
     }
 
     if let Err(err) = copy(&args[1], &args[2]) {
-        let _ = writeln!(io::stderr(), "{}", err);
+        let _ = writeln!(std::io::stderr(), "{}", err);
     }
 }
 
-fn copy<P: AsRef<Path>>(src_filename: &P, dst_filename: &P) -> Result<()> {
+fn copy<P: AsRef<Path>>(src_filename: &P, dst_filename: &P) -> Result<(), Error> {
     let src_file = File::open(src_filename)?;
     let size = src_file.metadata()?.len();
     let reader = BufReader::new(src_file);

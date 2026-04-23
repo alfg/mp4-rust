@@ -5,6 +5,8 @@ use std::time::Duration;
 use crate::meta::MetaBox;
 use crate::*;
 
+use error::Error;
+
 #[derive(Debug)]
 pub struct Mp4Reader<R> {
     reader: R,

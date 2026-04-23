@@ -1,13 +1,13 @@
-use std::env;
+
 use std::fs::File;
+use std::io::BufReader;
 use std::io::prelude::*;
-use std::io::{self, BufReader};
 use std::path::Path;
 
-use mp4::Result;
+use mp4::error::Error;
 
 fn main() {
-    let args: Vec<String> = env::args().collect();
+    let args: Vec<String> = std::env::args().collect();
 
     if args.len() < 2 {
         println!("Usage: mp4sample <filename>");
@@ -15,11 +15,11 @@ fn main() {
     }
 
     if let Err(err) = samples(&args[1]) {
-        let _ = writeln!(io::stderr(), "{}", err);
+        let _ = writeln!(std::io::stderr(), "{}", err);
     }
 }
 
-fn samples<P: AsRef<Path>>(filename: &P) -> Result<()> {
+fn samples<P: AsRef<Path>>(filename: &P) -> Result<(), Error> {
     let f = File::open(filename)?;
     let size = f.metadata()?.len();
     let reader = BufReader::new(f);

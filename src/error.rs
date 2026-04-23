@@ -1,5 +1,4 @@
 use crate::mp4box::BoxType;
-use std::fmt;
 
 #[derive(Debug)]
 pub enum Error {
@@ -16,8 +15,8 @@ pub enum Error {
     UnsupportedBoxVersion(BoxType, u8),
 }
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::IoError(e) => write!(f, "{}", e),
             Error::InvalidData(s) => write!(f, "{}", s),
@@ -27,15 +26,9 @@ impl fmt::Display for Error {
             Error::BoxInTrakNotFound(id, t) => write!(f, "trak[{}].{} not found", id, t),
             Error::BoxInTrafNotFound(id, t) => write!(f, "traf[{}].{} not found", id, t),
             Error::BoxInStblNotFound(id, t) => write!(f, "trak[{}].stbl.{} not found", id, t),
-            Error::EntryInStblNotFound(id, t, entry) => {
-                write!(f, "trak[{}].stbl.{}.entry[{}] not found", id, t, entry)
-            }
-            Error::EntryInTrunNotFound(id, t, entry) => {
-                write!(f, "traf[{}].trun.{}.entry[{}] not found", id, t, entry)
-            }
-            Error::UnsupportedBoxVersion(t, v) => {
-                write!(f, "{} version {} is not supported", t, v)
-            }
+            Error::EntryInStblNotFound(id, t, entry) => write!(f, "trak[{}].stbl.{}.entry[{}] not found", id, t, entry),
+            Error::EntryInTrunNotFound(id, t, entry) => write!(f, "traf[{}].trun.{}.entry[{}] not found", id, t, entry),
+            Error::UnsupportedBoxVersion(t, v) => write!(f, "{} version {} is not supported", t, v)
         }
     }
 }

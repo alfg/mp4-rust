@@ -1,13 +1,14 @@
-use std::env;
+
 use std::fs::File;
 use std::io::prelude::*;
-use std::io::{self, BufReader};
+use std::io::BufReader;
 use std::path::Path;
 
-use mp4::{Mp4Box, Result};
+use mp4::Mp4Box;
+use mp4::error::Error;
 
 fn main() {
-    let args: Vec<String> = env::args().collect();
+    let args: Vec<String> = std::env::args().collect();
 
     if args.len() < 2 {
         println!("Usage: mp4dump <filename>");
@@ -15,11 +16,11 @@ fn main() {
     }
 
     if let Err(err) = dump(&args[1]) {
-        let _ = writeln!(io::stderr(), "{}", err);
+        let _ = writeln!(std::io::stderr(), "{}", err);
     }
 }
 
-fn dump<P: AsRef<Path>>(filename: &P) -> Result<()> {
+fn dump<P: AsRef<Path>>(filename: &P) -> Result<(), Error> {
     let f = File::open(filename)?;
     let boxes = get_boxes(f)?;
 
@@ -39,7 +40,7 @@ pub struct Box {
     indent: u32,
 }
 
-fn get_boxes(file: File) -> Result<Vec<Box>> {
+fn get_boxes(file: File) -> Result<Vec<Box>, Error> {
     let size = file.metadata()?.len();
     let reader = BufReader::new(file);
     let mp4 = mp4::Mp4Reader::read_header(reader, size)?;

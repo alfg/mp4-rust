@@ -1,13 +1,14 @@
-use std::env;
+
 use std::fs::File;
 use std::io::prelude::*;
-use std::io::{self, BufReader};
+use std::io::BufReader;
 use std::path::Path;
 
-use mp4::{Error, Mp4Track, Result, TrackType};
+use mp4::{Mp4Track, TrackType};
+use mp4::error::Error;
 
 fn main() {
-    let args: Vec<String> = env::args().collect();
+    let args: Vec<String> = std::env::args().collect();
 
     if args.len() < 2 {
         println!("Usage: mp4info <filename>");
@@ -15,11 +16,11 @@ fn main() {
     }
 
     if let Err(err) = info(&args[1]) {
-        let _ = writeln!(io::stderr(), "{}", err);
+        let _ = writeln!(std::io::stderr(), "{}", err);
     }
 }
 
-fn info<P: AsRef<Path>>(filename: &P) -> Result<()> {
+fn info<P: AsRef<Path>>(filename: &P) -> Result<(), Error> {
     let f = File::open(filename)?;
     let size = f.metadata()?.len();
     let reader = BufReader::new(f);
@@ -65,7 +66,7 @@ fn info<P: AsRef<Path>>(filename: &P) -> Result<()> {
     Ok(())
 }
 
-fn video_info(track: &Mp4Track) -> Result<String> {
+fn video_info(track: &Mp4Track) -> Result<String, Error> {
     if track.trak.mdia.minf.stbl.stsd.avc1.is_some() {
         Ok(format!(
             "{} ({}) ({:?}), {}x{}, {} kb/s, {:.2} fps",
@@ -90,7 +91,7 @@ fn video_info(track: &Mp4Track) -> Result<String> {
     }
 }
 
-fn audio_info(track: &Mp4Track) -> Result<String> {
+fn audio_info(track: &Mp4Track) -> Result<String, Error> {
     if let Some(ref mp4a) = track.trak.mdia.minf.stbl.stsd.mp4a {
         if mp4a.esds.is_some() {
             let profile = match track.audio_profile() {
@@ -125,7 +126,7 @@ fn audio_info(track: &Mp4Track) -> Result<String> {
     }
 }
 
-fn subtitle_info(track: &Mp4Track) -> Result<String> {
+fn subtitle_info(track: &Mp4Track) -> Result<String, Error> {
     if track.trak.mdia.minf.stbl.stsd.tx3g.is_some() {
         Ok(format!("{} ({:?})", track.media_type()?, track.box_type()?,))
     } else {

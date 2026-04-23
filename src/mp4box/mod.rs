@@ -396,3 +396,5 @@ mod tests {
         assert!(matches!(header, Ok(BoxHeader { size: 8, .. })));
     }
 }
+
+use error::Error;

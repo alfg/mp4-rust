@@ -1,7 +1,9 @@
 use mp4::{Mp4Config, Mp4Writer};
+use mp4::error::Error;
+
 use std::io::Cursor;
 
-fn main() -> mp4::Result<()> {
+fn main() -> Result<(), Error> {
     let config = Mp4Config {
         major_brand: str::parse("isom").unwrap(),
         minor_version: 512,
