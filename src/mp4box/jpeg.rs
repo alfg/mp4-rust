@@ -48,13 +48,13 @@ impl<W: Write> WriteBox<&mut W> for JpegBox {
         // --- Start of VisualSampleEntry (78 bytes) ---
 
         // 1. Reserved & Data Reference Index (8 bytes)
-        writer.write_all(&[0u8; 6])?;              // 6 bytes reserved
-        writer.write_u16::<BigEndian>(1)?;         // 2 bytes dref index
+        writer.write_all(&[0u8; 6])?; // 6 bytes reserved
+        writer.write_u16::<BigEndian>(1)?; // 2 bytes dref index
 
         // 2. Pre-defined & Reserved (16 bytes)
-        writer.write_u16::<BigEndian>(0)?;         // 2 bytes pre_defined
-        writer.write_u16::<BigEndian>(0)?;         // 2 bytes reserved
-        writer.write_all(&[0u8; 12])?;             // 12 bytes pre_defined (3x4)
+        writer.write_u16::<BigEndian>(0)?; // 2 bytes pre_defined
+        writer.write_u16::<BigEndian>(0)?; // 2 bytes reserved
+        writer.write_all(&[0u8; 12])?; // 12 bytes pre_defined (3x4)
 
         // 3. Dimensions (4 bytes)
         writer.write_u16::<BigEndian>(self.width)?;
@@ -65,8 +65,8 @@ impl<W: Write> WriteBox<&mut W> for JpegBox {
         writer.write_u32::<BigEndian>(0x00480000)?; // vertresolution
 
         // 5. Reserved & Frame Count (6 bytes)
-        writer.write_u32::<BigEndian>(0)?;          // 4 bytes reserved
-        writer.write_u16::<BigEndian>(1)?;          // 2 bytes frame_count (1 frame per sample)
+        writer.write_u32::<BigEndian>(0)?; // 4 bytes reserved
+        writer.write_u16::<BigEndian>(1)?; // 2 bytes frame_count (1 frame per sample)
 
         // 6. Compressor Name (32 bytes)
         let mut compressor = [0u8; 32];
@@ -76,8 +76,8 @@ impl<W: Write> WriteBox<&mut W> for JpegBox {
         writer.write_all(&compressor)?;
 
         // 7. Depth & Pre-defined (4 bytes)
-        writer.write_u16::<BigEndian>(0x0018)?;     // depth
-        writer.write_i16::<BigEndian>(-1)?;         // pre_defined
+        writer.write_u16::<BigEndian>(0x0018)?; // depth
+        writer.write_i16::<BigEndian>(-1)?; // pre_defined
 
         Ok(size)
     }

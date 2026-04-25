@@ -700,8 +700,8 @@ impl Mp4TrackWriter {
                 trak.mdia.minf.stbl.stsd.tx3g = Some(tx3g);
             }
             MediaConfig::JpegConfig(ref visual_config) => {
-                trak.tkhd.width = (visual_config.width as u32) << 16;
-                trak.tkhd.height = (visual_config.height as u32) << 16;
+                trak.tkhd.width = FixedPointU16::new(visual_config.width);
+                trak.tkhd.height = FixedPointU16::new(visual_config.height);
 
                 let vmhd = VmhdBox::default();
                 trak.mdia.minf.vmhd = Some(vmhd);
