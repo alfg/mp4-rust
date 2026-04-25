@@ -41,34 +41,43 @@ impl<R: Read + Seek> ReadBox<&mut R> for JpegBox {
 
 impl<W: Write> WriteBox<&mut W> for JpegBox {
     fn write_box(&self, writer: &mut W) -> Result<u64> {
+        // BoxHeader (8 bytes) + VisualSampleEntry (78 bytes) = 86 bytes total
         let size = 86;
         BoxHeader::new(BoxType::JpegBox, size).write(writer)?;
 
-        // 1. VisualSampleEntry (Fixed 78 bytes payload)
-        writer.write_all(&[0u8; 6])?; // reserved
-        writer.write_u16::<BigEndian>(1)?; // data_reference_index (usually 1)
+        // --- Start of VisualSampleEntry (78 bytes) ---
 
-        writer.write_u16::<BigEndian>(0)?; // pre_defined
-        writer.write_u16::<BigEndian>(0)?; // reserved
-        writer.write_all(&[0u8; 12])?; // pre_defined
+        // 1. Reserved & Data Reference Index (8 bytes)
+        writer.write_all(&[0u8; 6])?;              // 6 bytes reserved
+        writer.write_u16::<BigEndian>(1)?;         // 2 bytes dref index
 
+        // 2. Pre-defined & Reserved (16 bytes)
+        writer.write_u16::<BigEndian>(0)?;         // 2 bytes pre_defined
+        writer.write_u16::<BigEndian>(0)?;         // 2 bytes reserved
+        writer.write_all(&[0u8; 12])?;             // 12 bytes pre_defined (3x4)
+
+        // 3. Dimensions (4 bytes)
         writer.write_u16::<BigEndian>(self.width)?;
         writer.write_u16::<BigEndian>(self.height)?;
 
-        writer.write_u32::<BigEndian>(0x00480000)?; // horizresolution (72 dpi)
-        writer.write_u32::<BigEndian>(0x00480000)?; // vertresolution (72 dpi)
-        writer.write_u32::<BigEndian>(0)?; // reserved
-        writer.write_u16::<BigEndian>(1)?; // frame_count (always 1 per sample)
+        // 4. Resolution (8 bytes)
+        writer.write_u32::<BigEndian>(0x00480000)?; // horizresolution
+        writer.write_u32::<BigEndian>(0x00480000)?; // vertresolution
 
-        // 2. Compressor Name (32 bytes total)
-        // Format: [1-byte length] + [string] + [padding to 31 bytes]
+        // 5. Reserved & Frame Count (6 bytes)
+        writer.write_u32::<BigEndian>(0)?;          // 4 bytes reserved
+        writer.write_u16::<BigEndian>(1)?;          // 2 bytes frame_count (1 frame per sample)
+
+        // 6. Compressor Name (32 bytes)
         let mut compressor = [0u8; 32];
-        compressor[0] = 5; // length of "Photo"
-        compressor[1..6].copy_from_slice(b"Photo");
+        let label = b"Photo - JPEG";
+        compressor[0] = label.len() as u8;
+        compressor[1..1 + label.len()].copy_from_slice(label);
         writer.write_all(&compressor)?;
 
-        writer.write_u16::<BigEndian>(24)?; // depth (0x0018)
-        writer.write_i16::<BigEndian>(-1)?; // pre_defined
+        // 7. Depth & Pre-defined (4 bytes)
+        writer.write_u16::<BigEndian>(0x0018)?;     // depth
+        writer.write_i16::<BigEndian>(-1)?;         // pre_defined
 
         Ok(size)
     }
