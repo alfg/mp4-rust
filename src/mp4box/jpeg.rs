@@ -19,6 +19,28 @@ impl JpegBox {
     }
 }
 
+impl Mp4Box for JpegBox {
+    fn box_type(&self) -> BoxType {
+        BoxType::JpegBox
+    }
+
+    fn box_size(&self) -> u64 {
+        86
+    }
+
+    fn to_json(&self) -> Result<String> {
+        Ok(serde_json::json!({
+            "width": self.width,
+            "height": self.height,
+        })
+        .to_string())
+    }
+
+    fn summary(&self) -> Result<String> {
+        Ok(format!("{}x{}", self.width, self.height))
+    }
+}
+
 impl<R: Read + Seek> ReadBox<&mut R> for JpegBox {
     fn read_box(reader: &mut R, size: u64) -> Result<Self> {
         let start = box_start(reader)?;
