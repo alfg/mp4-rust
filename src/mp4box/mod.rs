@@ -241,7 +241,7 @@ boxtype! {
     DescBox => 0x64657363,
     WideBox => 0x77696465,
     WaveBox => 0x77617665,
-    JpegBox => 0x6a706567
+    JpegBox => 0x6d6a7067
 }
 
 pub trait Mp4Box: Sized {
