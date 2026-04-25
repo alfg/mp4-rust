@@ -37,12 +37,32 @@ impl<R: Read + Seek> ReadBox<&mut R> for JpegBox {
 
 impl<W: Write> WriteBox<&mut W> for JpegBox {
     fn write_box(&self, writer: &mut W) -> Result<u64> {
-        let size = 86;
+        let size = 86; // This must be exact
         BoxHeader::new(BoxType::JpegBox, size).write(writer)?;
-        writer.write_all(&[0u8; 24])?;
+
+        // --- VisualSampleEntry fields ---
+        writer.write_all(&[0u8; 6])?; // reserved
+        writer.write_u16::<BigEndian>(1)?; // data_reference_index
+        writer.write_u16::<BigEndian>(0)?; // pre_defined
+        writer.write_u16::<BigEndian>(0)?; // reserved
+        writer.write_all(&[0u8; 12])?; // pre_defined
+
         writer.write_u16::<BigEndian>(self.width)?;
         writer.write_u16::<BigEndian>(self.height)?;
-        writer.write_all(&[0u8; 46])?;
+
+        writer.write_u32::<BigEndian>(0x00480000)?; // horizresolution 72 dpi
+        writer.write_u32::<BigEndian>(0x00480000)?; // vertresolution 72 dpi
+        writer.write_u32::<BigEndian>(0)?; // reserved
+        writer.write_u16::<BigEndian>(1)?; // frame_count
+
+        // compressorname: 32 bytes (1 byte length + 31 bytes padding)
+        writer.write_u8(5)?; // length of "Photo"
+        writer.write_all(b"Photo")?;
+        writer.write_all(&[0u8; 26])?;
+
+        writer.write_u16::<BigEndian>(0x0018)?; // depth (24 bits)
+        writer.write_i16::<BigEndian>(-1)?; // pre_defined
+
         Ok(size)
     }
 }
