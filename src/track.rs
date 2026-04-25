@@ -31,6 +31,7 @@ impl From<MediaConfig> for TrackConfig {
             MediaConfig::AacConfig(aac_conf) => Self::from(aac_conf),
             MediaConfig::TtxtConfig(ttxt_conf) => Self::from(ttxt_conf),
             MediaConfig::Vp9Config(vp9_config) => Self::from(vp9_config),
+            MediaConfig::JpegConfig(visual_config) => Self::from(visual_config),
         }
     }
 }
@@ -86,6 +87,17 @@ impl From<Vp9Config> for TrackConfig {
             timescale: 1000,               // XXX
             language: String::from("und"), // XXX
             media_conf: MediaConfig::Vp9Config(vp9_conf),
+        }
+    }
+}
+
+impl From<VisualConfig> for TrackConfig {
+    fn from(visual_conf: VisualConfig) -> Self {
+        Self {
+            track_type: TrackType::Video,
+            timescale: 1000,
+            language: String::from("und"),
+            media_conf: MediaConfig::JpegConfig(visual_conf),
         }
     }
 }
@@ -686,6 +698,16 @@ impl Mp4TrackWriter {
             MediaConfig::TtxtConfig(ref _ttxt_config) => {
                 let tx3g = Tx3gBox::default();
                 trak.mdia.minf.stbl.stsd.tx3g = Some(tx3g);
+            }
+            MediaConfig::JpegConfig(ref visual_config) => {
+                trak.tkhd.set_width(visual_config.width);
+                trak.tkhd.set_height(visual_config.height); // Fixed: trak.tkhd, not tkhd.tkhd
+
+                let vmhd = VmhdBox::default();
+                trak.mdia.minf.vmhd = Some(vmhd);
+
+                let jpeg = JpegBox::new(visual_config);
+                trak.mdia.minf.stbl.stsd.jpeg = Some(jpeg);
             }
         }
         Ok(Mp4TrackWriter {

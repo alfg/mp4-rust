@@ -2,9 +2,10 @@ use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 
 use std::io::{Read, Seek, Write};
 
-use crate::mp4box::vp09::Vp09Box;
 use crate::mp4box::*;
-use crate::mp4box::{avc1::Avc1Box, hev1::Hev1Box, mp4a::Mp4aBox, tx3g::Tx3gBox};
+use crate::mp4box::{
+    avc1::Avc1Box, hev1::Hev1Box, jpeg::JpegBox, mp4a::Mp4aBox, tx3g::Tx3gBox, vp09::Vp09Box,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StsdBox {
@@ -15,6 +16,7 @@ pub struct StsdBox {
     pub vp09: Option<Vp09Box>,
     pub mp4a: Option<Mp4aBox>,
     pub tx3g: Option<Tx3gBox>,
+    pub jpeg: Option<JpegBox>,
 }
 
 impl StsdBox {
@@ -94,6 +96,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for StsdBox {
         let mut vp09 = None;
         let mut mp4a = None;
         let mut tx3g = None;
+        let mut jpeg = None;
 
         let header = BoxHeader::read(reader)?;
         let BoxHeader { name, size: s } = header;
@@ -119,6 +122,9 @@ impl<R: Read + Seek> ReadBox<&mut R> for StsdBox {
             BoxType::Tx3gBox => {
                 tx3g = Some(Tx3gBox::read_box(reader, s)?);
             }
+            BoxType::JpegBox => {
+                jpeg = Some(JpegBox::read_box(reader, s)?);
+            }
             _ => {}
         }
 
@@ -132,6 +138,7 @@ impl<R: Read + Seek> ReadBox<&mut R> for StsdBox {
             vp09,
             mp4a,
             tx3g,
+            jpeg,
         })
     }
 }
