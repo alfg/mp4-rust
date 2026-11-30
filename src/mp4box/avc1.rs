@@ -109,6 +109,11 @@ impl<R: Read + Seek> ReadBox<&mut R> for Avc1Box {
             }
             let header = BoxHeader::read(reader)?;
             let BoxHeader { name, size: s } = header;
+            // A zero-size box header would dead-loop here, since the skip below
+            // would seek back to the start of this box without advancing.
+            if s == 0 {
+                return Err(Error::InvalidData("avc1 box contains a zero-size box"));
+            }
             if s > size {
                 return Err(Error::InvalidData(
                     "avc1 box contains a box with a larger size than it",
